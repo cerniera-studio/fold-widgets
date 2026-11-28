@@ -193,9 +193,7 @@ class CopertinaProvider : ContentProvider() {
 /** Settings → Copertina: what is being shared now, and the log of what each player handed over. */
 fun Activity.copertinaSection(column: LinearLayout) {
     val me = this
-    column.addView(eyebrow("Copertina"))
-    column.addView(label("While music plays, Solco's sky takes the colours of the sleeve. This app reads the artwork and hands Solco two colours; the strength is set in Solco.",
-        13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
+    (this as SettingsActivity).section("Copertina", "While music plays, Solco's sky takes the colours of the sleeve. This app reads the artwork and hands Solco two colours; the strength is set in Solco.")
     column.addView(card().apply {
         val n = Copertina.stored(me)
         val now = when {

@@ -67,9 +67,7 @@ object SizeReport {
 /** Settings › Widget sizes: the report above, and Share to send it whole. */
 fun android.app.Activity.sizesSection(column: android.widget.LinearLayout) {
     val me = this
-    column.addView(eyebrow("Widget sizes"))
-    column.addView(label("What your launcher tells each widget, what it really has, and the picture drawn for it. Share sends it whole.",
-        13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
+    (this as SettingsActivity).section("Widget sizes", "What your launcher tells each widget, what it really has, and the picture drawn for it. Share sends it whole.")
     column.addView(card().apply {
         val lines = runCatching { SizeReport.lines(me) }.getOrElse { listOf("Couldn't read the widgets: ${it.message}") }
         addView(row("Report", "${lines.count { it.contains("(widget ") }} widgets placed",

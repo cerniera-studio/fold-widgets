@@ -18,9 +18,7 @@ import com.cerniera.kit.PartenzaRules
 fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
     val me = this
     val zone = java.time.ZoneId.systemDefault()
-    column.addView(eyebrow("Partenza"))
-    column.addView(label("A live \"leave by\" for your next event with a place, from today's traffic by car. It re-checks from two hours before, more often near the end, and whenever the calendar changes.",
-        13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
+    (this as SettingsActivity).section("Partenza", "A live \"leave by\" for your next event with a place, from today's traffic by car. It re-checks from two hours before, more often near the end, and whenever the calendar changes.")
 
     // ---- Now
     column.addView(card().apply {
