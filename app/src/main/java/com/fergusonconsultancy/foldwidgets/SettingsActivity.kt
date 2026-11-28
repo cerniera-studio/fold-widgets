@@ -140,7 +140,7 @@ class SettingsActivity : Activity() {
         marks.forEach { (name, view) -> jumps.addView(label(name, 13f, Palette.IVORY, 500).apply {
             background = rounded(Palette.RAISED, px(16).toFloat(), Palette.HAIRLINE, px(1))
             setPadding(px(14), px(8), px(14), px(8))
-            setOnClickListener { scroller.smoothScrollTo(0, view.top - px(12)) }
+            setOnClickListener { (scroller as? android.widget.ScrollView)?.smoothScrollTo(0, view.top - px(12)) ?: scroller.scrollTo(0, view.top - px(12)) }
         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = px(8) }) }
     }
 
