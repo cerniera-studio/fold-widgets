@@ -1,6 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
 import com.cerniera.kit.Finish
+import com.cerniera.kit.SettingsOrder
+import com.cerniera.kit.Tier
 import com.cerniera.kit.contrast
 import android.Manifest
 import android.app.Activity
@@ -64,6 +66,9 @@ class SettingsActivity : Activity() {
 
     private var preview = false
 
+    // One settings order for every Cerniera app (29 Nov 2026): Access, the app, family, look, technical, notes
+    private val order by lazy { SettingsOrder.Check.of(this) }
+
     /** Each kind at a cover-screen size upright, and the same cell span turned (an estimate of One UI's grid). */
     private fun buildPreview() {
         column.removeAllViews()
@@ -112,10 +117,12 @@ class SettingsActivity : Activity() {
 
     private fun build() {
         column.removeAllViews()
+        order.reset()
         column.addView(label("Fold Widgets", 36f, Palette.IVORY, display = true))
         column.addView(label("Music, agenda and weather, in the finishes of the taskbar", 14f, Palette.MUTED).apply { setPadding(0, px(8), 0, 0) })
 
         // ---- Access
+        order.at("Access", Tier.ACCESS)
         column.addView(eyebrow("Access"))
         column.addView(card().apply {
             val music = Media.allowed(this@SettingsActivity)
@@ -141,6 +148,7 @@ class SettingsActivity : Activity() {
         if (players.isNotEmpty()) {
             val me = this
             val redraw = { build(); Widgets.later { Widgets.renderAll(me, Kind.MUSIC) } }
+            order.at("Music", Tier.APP)
             column.addView(eyebrow("Music"))
             column.addView(card().apply {
                 addView(label("The widget follows these players. Apps that offer a music library are followed from the start; anything else holding a media session, such as the phone's call screen, is not.",
@@ -170,6 +178,7 @@ class SettingsActivity : Activity() {
         if (Agenda.allowed(this)) {
             val me = this
             val redraw = { build(); Widgets.later { Widgets.renderAll(me, Kind.AGENDA); Widgets.renderAll(me, Kind.MONTH) } }
+            order.at("Calendar", Tier.APP)
             column.addView(eyebrow("Calendar"))
             column.addView(card().apply {
                 val hide = AgendaOptions.hideDeclined(me)
@@ -188,50 +197,8 @@ class SettingsActivity : Activity() {
             })
         }
 
-        // ---- Partenza (24 Nov 2026): leave by, hosted here for the family
-        partenzaSection(column) { build() }
-
-        // ---- Copertina (26 Nov 2026): the sleeve's colours, shared with Solco
-        copertinaSection(column)
-
-        // ---- Icons: the marks in the widgets come from the home screen's icon pack
-        val packs = Icons.packs(this)
-        if (packs.isNotEmpty()) {
-            column.addView(eyebrow("Icons"))
-            column.addView(card().apply {
-                val inUse = Icons.pack(this@SettingsActivity)
-                addView(label("The music widget's player icon is taken from the icon pack you use on the home screen.",
-                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
-                (packs.toList() + (null to "Each app's own icon")).forEach { (pkg, name) ->
-                    val on = pkg == inUse
-                    addView(row(name, if (on) "In use" else "", if (on) status(true, "In use") else button("Use", primary = false) {
-                        Icons.setPack(this@SettingsActivity, pkg); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
-                    }))
-                }
-            })
-        }
-
-        // ---- Finish
-        column.addView(eyebrow("Finish"))
-        column.addView(finishGrid(Finish.entries.toList(), { it == Prefs.defaultFinish(this) }) { f ->
-            if (f != null) { Prefs.setDefaultFinish(this, f); Prefs.followAll(this) }
-            Widgets.later { Widgets.renderAll(this) }
-        })
-        // The family that wears it (26 Nov 2026): one look for every Cerniera widget on the phone
-        val family = Look.followers(this).map { Look.appName(this, it) }.sorted()
-        column.addView(label("Choosing here dresses every Cerniera widget, in Fold Widgets" +
-            (if (family.isEmpty()) "" else " and in " + family.joinToString(", ").replace(Regex(", ([^,]*)$"), " and $1")) +
-            ". Tapping the finish already chosen sends it to them all again. To give one Fold widget its own finish afterwards, hold it on the home screen and open its settings.",
-            13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
-
-        // ---- Corners
-        column.addView(eyebrow("Corners"))
-        val corners = listOf("Square" to 0, "Soft" to 14, "Round" to 24, "Full" to 32)
-        column.addView(segments(corners.map { it.first }, corners.indexOfFirst { it.second == Prefs.radius(this) }.coerceAtLeast(0)) { i ->
-            Prefs.setRadius(this@SettingsActivity, corners[i].second); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
-        })
-
         // ---- Weather
+        order.at("Weather", Tier.APP)
         column.addView(eyebrow("Weather"))
         column.addView(card().apply {
             val place = Weather.place(this@SettingsActivity)
@@ -294,7 +261,38 @@ class SettingsActivity : Activity() {
             addView(apps)
         })
 
+        // ---- Partenza (24 Nov 2026): leave by, hosted here for the family
+        order.at("Partenza", Tier.FAMILY)
+        partenzaSection(column) { build() }
+
+        // ---- Copertina (26 Nov 2026): the sleeve's colours, shared with Solco
+        order.at("Copertina", Tier.FAMILY)
+        copertinaSection(column)
+
+        // ---- Finish
+        order.at("Finish", Tier.LOOK)
+        column.addView(eyebrow("Finish"))
+        column.addView(finishGrid(Finish.entries.toList(), { it == Prefs.defaultFinish(this) }) { f ->
+            if (f != null) { Prefs.setDefaultFinish(this, f); Prefs.followAll(this) }
+            Widgets.later { Widgets.renderAll(this) }
+        })
+        // The family that wears it (26 Nov 2026): one look for every Cerniera widget on the phone
+        val family = Look.followers(this).map { Look.appName(this, it) }.sorted()
+        column.addView(label("Choosing here dresses every Cerniera widget, in Fold Widgets" +
+            (if (family.isEmpty()) "" else " and in " + family.joinToString(", ").replace(Regex(", ([^,]*)$"), " and $1")) +
+            ". Tapping the finish already chosen sends it to them all again. To give one Fold widget its own finish afterwards, hold it on the home screen and open its settings.",
+            13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
+
+        // ---- Corners
+        order.at("Corners", Tier.LOOK)
+        column.addView(eyebrow("Corners"))
+        val corners = listOf("Square" to 0, "Soft" to 14, "Round" to 24, "Full" to 32)
+        column.addView(segments(corners.map { it.first }, corners.indexOfFirst { it.second == Prefs.radius(this) }.coerceAtLeast(0)) { i ->
+            Prefs.setRadius(this@SettingsActivity, corners[i].second); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
+        })
+
         // ---- Glass
+        order.at("Glass", Tier.LOOK)
         column.addView(eyebrow("Glass"))
         column.addView(card().apply {
             val seats = Kind.entries.flatMap { Widgets.ids(this@SettingsActivity, it).toList() }
@@ -314,9 +312,28 @@ class SettingsActivity : Activity() {
             }
         })
 
+        // ---- Icons: the marks in the widgets come from the home screen's icon pack
+        val packs = Icons.packs(this)
+        if (packs.isNotEmpty()) {
+            order.at("Icons", Tier.LOOK)
+            column.addView(eyebrow("Icons"))
+            column.addView(card().apply {
+                val inUse = Icons.pack(this@SettingsActivity)
+                addView(label("The music widget's player icon is taken from the icon pack you use on the home screen.",
+                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
+                (packs.toList() + (null to "Each app's own icon")).forEach { (pkg, name) ->
+                    val on = pkg == inUse
+                    addView(row(name, if (on) "In use" else "", if (on) status(true, "In use") else button("Use", primary = false) {
+                        Icons.setPack(this@SettingsActivity, pkg); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
+                    }))
+                }
+            })
+        }
+
         // ---- Sizes: what each widget was told and what it measured, for tuning on the phone
         val placed = Kind.entries.flatMap { Widgets.ids(this, it).toList() }
         if (placed.isNotEmpty()) {
+            order.at("Sharpness", Tier.TECHNICAL)
             column.addView(eyebrow("Sharpness"))
             column.addView(card().apply {
                 addView(label("Each widget is drawn to the exact pixels it occupies once you have tapped it. Until then it uses the size the launcher reports, which may be wrong and look soft.",
@@ -328,6 +345,7 @@ class SettingsActivity : Activity() {
             })
         }
 
+        order.at("How it works", Tier.NOTES)
         column.addView(eyebrow("How it works"))
         column.addView(label(NOTES, 13.5f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
     }
