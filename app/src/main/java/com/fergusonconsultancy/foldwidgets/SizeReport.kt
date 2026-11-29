@@ -10,8 +10,7 @@ import android.util.SizeF
  * In Smart Launcher's widget stacks a Fold widget was drawn for one shape and shown in another, so it
  * sat shrunk inside its space (Mechack's recording). The emulator can't reproduce his launcher, so
  * this reads it on the phone: for every widget, the sizes the launcher lists, the one taken as in use,
- * the size a tap or live mode measured, and the picture drawn. Shown in Settings › Widget sizes, and
- * shared from there as text.
+ * the size a tap or live mode measured, and the picture drawn. Shared as text from Settings › Diagnostics.
  */
 object SizeReport {
     private fun dp(s: SizeF) = "${Math.round(s.width)}×${Math.round(s.height)}"
@@ -64,19 +63,13 @@ object SizeReport {
     }
 }
 
-/** Settings › Widget sizes: the report above, and Share to send it whole. */
-fun android.app.Activity.sizesSection(column: android.widget.LinearLayout) {
+/** Settings › Diagnostics (29 Nov 2026): the size report as one row; Share sends it whole. */
+fun android.app.Activity.sizesRow(into: android.widget.LinearLayout) {
     val me = this
-    // Its eyebrow is placed by SettingsActivity, in the family order (Tier.TECHNICAL)
-    column.addView(label("What your launcher tells each widget, what it really has, and the picture drawn for it. Share sends it whole.",
-        13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
-    column.addView(card().apply {
-        val lines = runCatching { SizeReport.lines(me) }.getOrElse { listOf("Couldn't read the widgets: ${it.message}") }
-        addView(row("Report", "${lines.count { it.contains("(widget ") }} widgets placed",
-            button("Share", primary = false) {
-                startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Fold Widgets sizes").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n")), "Share the widget sizes"))
-            }))
-        lines.forEach { l -> if (l.isNotEmpty()) addView(label(l, 12.5f, if (l.startsWith("  ")) Palette.MUTED else Palette.IVORY).apply { setPadding(0, px(3), 0, px(3)) }) }
-    })
+    val lines = runCatching { SizeReport.lines(me) }.getOrElse { listOf("Couldn't read the widgets: ${it.message}") }
+    into.addView(row("Widget sizes", "What the launcher tells each of the ${lines.count { it.contains("(widget ") }} widgets against the room it really has",
+        button("Share", primary = false) {
+            startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Fold Widgets sizes").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n")), "Share the widget sizes"))
+        }))
 }
