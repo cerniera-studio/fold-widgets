@@ -104,7 +104,7 @@ class LiveService : AccessibilityService() {
     private fun findWidgets(): Pair<List<Rect>, List<Follower>> {
         val out = ArrayList<Rect>(); val followers = ArrayList<Follower>()
         val roots = runCatching { windows.mapNotNull { it.root } }.getOrDefault(emptyList())
-        // Every app that wears this look, found afresh (26 Nov 2026: Settimana had been left out)
+        // Every app that wears this look, found afresh (26 Nov 2026: a fixed list had left one out)
         val known = Look.followers(this).map { "$it:id/root" to it }
         for (r in roots) walk(r, out, followers, known, 0)
         fun Rect.key() = "${left},${top},${width()},${height()}"
