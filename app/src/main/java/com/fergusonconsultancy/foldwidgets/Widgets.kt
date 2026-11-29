@@ -209,11 +209,10 @@ object Widgets {
             // Measured at this very size: draw to the measured pixels
             if (Math.abs(seat.repW - r.width) < 1.5f && Math.abs(seat.repH - r.height) < 1.5f)
                 return Frame(Math.round(seat.width), Math.round(seat.height), d)
-            // Resized since (31 Oct): the old measurement no longer applies. Carry over how far the
-            // launcher's report was from the truth, which is the same at every size, until a tap
-            // measures the new size exactly
-            val fx = seat.width / (seat.repW * d); val fy = seat.height / (seat.repH * d)
-            return Frame(Math.round(r.width * d * fx), Math.round(r.height * d * fy), d)
+            // Resized since: the old measurement no longer applies. Until 27 Nov the launcher's error was
+            // carried over as a ratio, but in a Smart Launcher stack it isn't the same at every size
+            // (the agenda measured 154x139 when told 192x165 was then drawn 154x226 when told
+            // 192x268, Mechack's report), so the report is used until a tap measures the new size
         }
         return Frame(Math.round(r.width * d), Math.round(r.height * d), d)
     }
@@ -281,7 +280,14 @@ object Widgets {
         if ((kind == Kind.MUSIC && MediaListener.instance != null) || sizes.size < 2) {
             var listed = false
             // Sent through the Kit's WidgetBudget (27 Nov 2026): a refusal is redrawn, never left standing
-            WidgetBudget.send(c, m, id) { views(c, id, kind, frameOf(c, id), Backdrop.ground(c, id), now, true).also { listed = it.second }.first }
+            // One picture (music while a player is followed redraws too often for more): with no measured
+            // size and sizes that disagree, drawn at their shared part, which fits any box the launcher
+            // gives (27 Nov 2026, the audit's stack scene), dense enough to stay sharp when enlarged
+            val shared = if (measuredSize(c, id) == null && sizes.size >= 2) com.cerniera.kit.WidgetSizes.withShared(sizes).lastOrNull()?.takeIf { it.second > 1f || sizes.none { s -> same(s, it.first) } } else null
+            val d = Backdrop.density(c)
+            val frame = shared?.let { (s, up) -> Frame(Math.round(s.width * d * up), Math.round(s.height * d * up), d * up) } ?: frameOf(c, id)
+            val key = shared?.first ?: now
+            WidgetBudget.send(c, m, id) { views(c, id, kind, frame, Backdrop.ground(c, id), key, true).also { listed = it.second }.first }
             @Suppress("DEPRECATION")
             if (listed) m.notifyAppWidgetViewDataChanged(id, R.id.list)
             return
@@ -321,6 +327,24 @@ object Widgets {
             val (rv, l) = views(c, id, kind, frame, if (isNow) Backdrop.ground(c, id) else Backdrop.flatGround(c), key, isNow)
             if (l) onListed()
             map[key] = rv
+        }
+        if (measured == null && sizes.size >= 2) {
+            // A launcher stack's sizes (27 Nov 2026): when none of the listed sizes fits the real box,
+            // Android shows the smallest picture shrunk to fit, leaving bands beside it. A picture at
+            // what every listed size has in common (the narrowest width, the shortest height) always
+            // fits and is nearest the real shape. It is drawn dense enough to stay sharp when shown
+            // larger. Once a tap or live mode measures the widget, the measured picture takes over.
+            val inter = SizeF(sizes.minOf { it.width }, sizes.minOf { it.height })
+            if (map.keys.none { same(it, inter) }) {
+                val up = minOf(sizes.maxOf { it.width } / inter.width, sizes.maxOf { it.height } / inter.height).coerceIn(1f, 1.5f)
+                val spare = (budget - cpx.toLong() * cpy * 4).coerceAtLeast(budget / 4)
+                val want = inter.width * d * up * inter.height * d * up * 4
+                val k = if (want > spare) Math.sqrt(spare / want.toDouble()).toFloat() else 1f
+                val frame = Frame(Math.round(inter.width * d * up * k), Math.round(inter.height * d * up * k), d * up * k)
+                val (rv, l) = views(c, id, kind, frame, Backdrop.ground(c, id), inter, false)
+                if (l) onListed()
+                map[inter] = rv
+            }
         }
         if (map.keys.none { same(it, now) || (measured != null && same(it, measured)) }) {
             // The size in use isn't among those listed (a launcher mid-resize): draw it as well
