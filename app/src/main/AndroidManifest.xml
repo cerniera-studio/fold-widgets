@@ -37,7 +37,7 @@
         </intent>
         <!-- Cielo, offered as what the weather widget opens -->
         <package android:name="com.fergusonconsultancy.cielo" />
-        <!-- Solco, told when Copertina's colours change (26 Nov 2026) -->
+        <!-- Solco, told when Copertina's colours change (26 Nov 2026), and whose still is the glass's picture over it (27 Nov 2026) -->
         <package android:name="com.fergusonconsultancy.solco" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -123,6 +123,15 @@
         <receiver
             android:name=".TapReceiver"
             android:exported="false" />
+
+        <!-- Solco saved a new still of itself: the glass redraws over it, and the family is told (27 Nov 2026) -->
+        <receiver
+            android:name=".SolcoStillReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.cerniera.SOLCO_STILL" />
+            </intent-filter>
+        </receiver>
 
         <!-- Nodo and Dorso say something changed: Momento looks again (only ever a redraw) -->
         <receiver

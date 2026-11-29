@@ -182,9 +182,11 @@ object Live {
             val reported = Widgets.reportedSize(c, id)
             val old = Backdrop.seat(c, id)
             val seat = com.cerniera.kit.Backdrop.Seat(b.left.toFloat(), b.top.toFloat(), b.width().toFloat(), b.height().toFloat(), sw, sh, true, reported.width, reported.height)
+            // A stack card caught mid-turn is not the widget: a reading counts once seen twice (28 Nov 2026)
+            if (!com.cerniera.kit.Backdrop.accept(c, Prefs.of(c), id, floatArrayOf(seat.left, seat.top, seat.width, seat.height), reported)) continue
             if (old == null || !old.exact || old.screenW != sw || old.screenH != sh || Math.abs(old.left - seat.left) > 2f || Math.abs(old.top - seat.top) > 2f ||
                 Math.abs(old.width - seat.width) > 1f || Math.abs(old.height - seat.height) > 1f || Math.abs(old.repW - seat.repW) > 1.5f || Math.abs(old.repH - seat.repH) > 1.5f) {
-                Prefs.of(c).edit().putString("seat_$id", seat.encode()).apply(); changed = true
+                com.cerniera.kit.Backdrop.put(Prefs.of(c).edit(), id, seat).apply(); changed = true
             }
             if (view != null) {
                 val was = viewOf(c, id)
