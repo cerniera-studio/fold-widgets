@@ -67,7 +67,7 @@ class SettingsActivity : Activity() {
     private var preview = false
 
     // One settings order for every Cerniera app (29 Nov 2026): Access, the app, family, look, technical, notes
-    private val order by lazy { SettingsOrder.Check.of(this) }
+    private val order by lazy { SettingsOrder.Check.of(this, lead = Tier.LOOK) }
 
     /** Each kind at a cover-screen size upright, and the same cell span turned (an estimate of One UI's grid). */
     private fun buildPreview() {
@@ -93,6 +93,20 @@ class SettingsActivity : Activity() {
             }
             column.addView(line)
         }
+    }
+
+    /**
+     * Folding, unfolding or turning the phone rebuilds the page in place, keeping your place on it,
+     * instead of Android tearing the activity down (30 Nov 2026: on the emulator the system taskbar
+     * resizing the window and the activity being recreated set each other off in a loop).
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::column.isInitialized) return
+        if (preview) { column.post { buildPreview() }; return }
+        val at = scroller.scrollY
+        build()
+        scroller.post { scroller.scrollTo(0, at) }
     }
 
     override fun onResume() {
@@ -121,27 +135,88 @@ class SettingsActivity : Activity() {
         column.addView(label("Fold Widgets", 36f, Palette.IVORY, display = true))
         column.addView(label("Music, agenda and weather, in the finishes of the taskbar", 14f, Palette.MUTED).apply { setPadding(0, px(8), 0, 0) })
 
-        // ---- Access
-        order.at("Access", Tier.ACCESS)
-        column.addView(eyebrow("Access"))
-        column.addView(card().apply {
-            val music = Media.allowed(this@SettingsActivity)
-            addView(row("Music", "Follows Spotify, Poweramp or any player. Android files this under notification access; no notification is read.",
-                if (music) status(true) else button("Allow") { startActivity(Media.accessIntent(this@SettingsActivity)) }))
-            val cal = Agenda.allowed(this@SettingsActivity)
-            addView(row("Calendar", "The agenda reads your calendars on the phone",
-                if (cal) status(true) else button("Allow") { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 1) }))
-            val wall = Backdrop.canReadWallpaper()
-            addView(row("Glass", "The glass reads your wallpaper. Android only lets an app read it with all-files access.",
-                if (wall) status(true) else button("Allow") {
-                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-                }))
-            // Live mode (2 Nov 2026): the widgets' eyes, as the taskbar has its own
-            val live = LiveService.enabled(this@SettingsActivity)
-            addView(row("Live mode", (if (live) Live.lastNote(this@SettingsActivity)?.let { "$it. " } ?: "" else "") +
-                "Each time the home screen comes to rest, one screenshot shows where the launcher has the wallpaper, and each widget is redrawn against what is really behind it. Never saved, never sent, home screen only.",
-                if (live) status(true) else button("Turn on") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }))
+        // ---- Access (29 Nov 2026): only what is missing. When everything is allowed it isn't shown.
+        val music = Media.allowed(this)
+        val cal = Agenda.allowed(this)
+        val wall = Backdrop.canReadWallpaper()
+        val live = LiveService.enabled(this)
+        if (!music || !cal || !wall || !live) {
+            order.at("Access", Tier.ACCESS)
+            column.addView(eyebrow("Access"))
+            column.addView(card().apply {
+                if (!music) addView(row("Music", "Follows Spotify, Poweramp or any player. Android files this under notification access; no notification is read.",
+                    button("Allow") { startActivity(Media.accessIntent(this@SettingsActivity)) }))
+                if (!cal) addView(row("Calendar", "The agenda reads your calendars on the phone",
+                    button("Allow") { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 1) }))
+                if (!wall) addView(row("Glass", "The glass reads your wallpaper. Android only lets an app read it with all-files access.",
+                    button("Allow") { startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) }))
+                // Live mode (2 Nov 2026): the widgets' eyes, as the taskbar has its own
+                if (!live) addView(row("Live mode", "Each time the home screen comes to rest, one screenshot shows where the launcher has the wallpaper, and each widget is redrawn against what is really behind it. Never saved, never sent, home screen only.",
+                    button("Turn on") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }))
+            })
+        }
+
+        // ---- Look first (29 Nov 2026): changing how the widgets look is what this app is for
+        // ---- Finish
+        order.at("Finish", Tier.LOOK)
+        column.addView(eyebrow("Finish"))
+        column.addView(finishGrid(Finish.alphabetical(), { it == Prefs.defaultFinish(this) }) { f ->
+            if (f != null) { Prefs.setDefaultFinish(this, f); Prefs.followAll(this) }
+            Widgets.later { Widgets.renderAll(this) }
         })
+        // The family that wears it (26 Nov 2026): one look for every Cerniera widget on the phone
+        val family = Look.followers(this).map { Look.appName(this, it) }.sorted()
+        column.addView(label("Choosing here dresses every Cerniera widget, in Fold Widgets" +
+            (if (family.isEmpty()) "" else " and in " + family.joinToString(", ").replace(Regex(", ([^,]*)$"), " and $1")) +
+            ". Tapping the finish already chosen sends it to them all again. To give one Fold widget its own finish afterwards, hold it on the home screen and open its settings.",
+            13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
+
+        // ---- Corners
+        order.at("Corners", Tier.LOOK)
+        column.addView(eyebrow("Corners"))
+        val corners = listOf("Square" to 0, "Soft" to 14, "Round" to 24, "Full" to 32)
+        column.addView(segments(corners.map { it.first }, corners.indexOfFirst { it.second == Prefs.radius(this) }.coerceAtLeast(0)) { i ->
+            Prefs.setRadius(this@SettingsActivity, corners[i].second); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
+        })
+
+        // ---- Glass
+        order.at("Glass", Tier.LOOK)
+        column.addView(eyebrow("Glass"))
+        column.addView(card().apply {
+            val seats = Kind.entries.flatMap { Widgets.ids(this@SettingsActivity, it).toList() }
+            val seated = seats.count { Backdrop.seat(this@SettingsActivity, it) != null }
+            addView(row("Seating", if (seats.isEmpty()) "Add a widget to your home screen first"
+                else "$seated of ${seats.size} widgets know where they sit. Tap any part of a widget once and its glass lines up with the wallpaper behind it.",
+                if (seated > 0) button("Reset", primary = false) {
+                    seats.forEach { com.cerniera.kit.Backdrop.forget(Prefs.of(this@SettingsActivity), it) }
+                    build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
+                } else null))
+            for ((key, name) in listOf("image_cover" to "Cover screen image", "image_main" to "Main screen image")) {
+                val set = Prefs.of(this@SettingsActivity).getString(key, null) != null
+                addView(row(name, if (set) "Your own image is used behind the glass on this screen"
+                    else "Uses the system wallpaper. If the glass shows the wrong picture here, choose the same image you use as this screen's wallpaper.",
+                    if (set) button("Clear", primary = false) { Prefs.of(this@SettingsActivity).edit().remove(key).apply(); Backdrop.invalidate(); Look.changed(this@SettingsActivity); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) } }
+                    else button("Choose", primary = false) { pickImage(key) }))
+            }
+        })
+
+        // ---- Icons: the marks in the widgets come from the home screen's icon pack
+        val packs = Icons.packs(this)
+        if (packs.isNotEmpty()) {
+            order.at("Icons", Tier.LOOK)
+            column.addView(eyebrow("Icons"))
+            column.addView(card().apply {
+                val inUse = Icons.pack(this@SettingsActivity)
+                addView(label("The music widget's player icon is taken from the icon pack you use on the home screen.",
+                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
+                (packs.toList() + (null to "Each app's own icon")).forEach { (pkg, name) ->
+                    val on = pkg == inUse
+                    addView(row(name, if (on) "In use" else "", if (on) status(true, "In use") else button("Use", primary = false) {
+                        Icons.setPack(this@SettingsActivity, pkg); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
+                    }))
+                }
+            })
+        }
 
         // ---- Music (5 Nov 2026): which apps count as players, and what Play starts when idle
         val players = Media.candidates(this)
@@ -150,26 +225,28 @@ class SettingsActivity : Activity() {
             val redraw = { build(); Widgets.later { Widgets.renderAll(me, Kind.MUSIC) } }
             order.at("Music", Tier.APP)
             column.addView(eyebrow("Music"))
-            column.addView(card().apply {
-                addView(label("The widget follows these players. Apps that offer a music library are followed from the start; anything else holding a media session, such as the phone's call screen, is not.",
-                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
+            val followed = players.filter { Media.follows(me, it) }
+            val choice = Media.playWith(me)
+            val last = Media.lastPlayer(me)?.let { Media.label(me, it) }
+            val starts = choice?.let { Media.label(me, it) } ?: last?.let { "the last player used, now $it" } ?: "the last player used"
+            // One row (29 Nov 2026): the list of every player on the phone opens only when asked for
+            column.addView(folded("players", "Players", following(followed.map { Media.label(me, it) }) + ". Play starts $starts.") { into ->
+                into.addView(label("Apps that offer a music library are followed from the start; anything else holding a media session, such as the phone's call screen, is not.",
+                    13f, Palette.MUTED).apply { setPadding(0, 0, 0, px(6)) })
                 players.forEach { pkg ->
                     val on = Media.follows(me, pkg)
-                    addView(row(Media.label(me, pkg), if (on) "Followed" else "Ignored",
+                    into.addView(row(Media.label(me, pkg), if (on) "Followed" else "Ignored",
                         toggle(on, Media.label(me, pkg)) { v -> Media.setFollows(me, pkg, v); redraw() }))
                 }
-            })
-            val followed = players.filter { Media.follows(me, it) }
-            if (followed.isNotEmpty()) column.addView(card().apply {
-                val choice = Media.playWith(me)
-                val last = Media.lastPlayer(me)?.let { Media.label(me, it) }
-                addView(row("When nothing is playing", "Play starts " + (choice?.let { Media.label(me, it) } ?: last?.let { "the last player used, now $it" } ?: "the last player used"), null))
-                (listOf<String?>(null) + followed).forEach { pkg ->
-                    val on = pkg == choice
-                    addView(label(pkg?.let { Media.label(me, it) } ?: "The last player used", 15f, if (on) Palette.CHAMPAGNE else Palette.IVORY, if (on) 600 else 500).apply {
-                        setPadding(0, px(12), 0, px(12))
-                        setOnClickListener { Media.setPlayWith(me, pkg); redraw() }
-                    })
+                if (followed.isNotEmpty()) {
+                    into.addView(row("When nothing is playing", "Play starts $starts", null))
+                    (listOf<String?>(null) + followed).forEach { pkg ->
+                        val on = pkg == choice
+                        into.addView(label(pkg?.let { Media.label(me, it) } ?: "The last player used", 15f, if (on) Palette.CHAMPAGNE else Palette.IVORY, if (on) 600 else 500).apply {
+                            setPadding(0, px(12), 0, px(12))
+                            setOnClickListener { Media.setPlayWith(me, pkg); redraw() }
+                        })
+                    }
                 }
             })
         }
@@ -269,90 +346,61 @@ class SettingsActivity : Activity() {
         order.at("Copertina", Tier.FAMILY)
         copertinaSection(column)
 
-        // ---- Finish
-        order.at("Finish", Tier.LOOK)
-        column.addView(eyebrow("Finish"))
-        column.addView(finishGrid(Finish.alphabetical(), { it == Prefs.defaultFinish(this) }) { f ->
-            if (f != null) { Prefs.setDefaultFinish(this, f); Prefs.followAll(this) }
-            Widgets.later { Widgets.renderAll(this) }
-        })
-        // The family that wears it (26 Nov 2026): one look for every Cerniera widget on the phone
-        val family = Look.followers(this).map { Look.appName(this, it) }.sorted()
-        column.addView(label("Choosing here dresses every Cerniera widget, in Fold Widgets" +
-            (if (family.isEmpty()) "" else " and in " + family.joinToString(", ").replace(Regex(", ([^,]*)$"), " and $1")) +
-            ". Tapping the finish already chosen sends it to them all again. To give one Fold widget its own finish afterwards, hold it on the home screen and open its settings.",
-            13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
-
-        // ---- Corners
-        order.at("Corners", Tier.LOOK)
-        column.addView(eyebrow("Corners"))
-        val corners = listOf("Square" to 0, "Soft" to 14, "Round" to 24, "Full" to 32)
-        column.addView(segments(corners.map { it.first }, corners.indexOfFirst { it.second == Prefs.radius(this) }.coerceAtLeast(0)) { i ->
-            Prefs.setRadius(this@SettingsActivity, corners[i].second); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
-        })
-
-        // ---- Glass
-        order.at("Glass", Tier.LOOK)
-        column.addView(eyebrow("Glass"))
-        column.addView(card().apply {
-            val seats = Kind.entries.flatMap { Widgets.ids(this@SettingsActivity, it).toList() }
-            val seated = seats.count { Backdrop.seat(this@SettingsActivity, it) != null }
-            addView(row("Seating", if (seats.isEmpty()) "Add a widget to your home screen first"
-                else "$seated of ${seats.size} widgets know where they sit. Tap any part of a widget once and its glass lines up with the wallpaper behind it.",
-                if (seated > 0) button("Reset", primary = false) {
-                    seats.forEach { com.cerniera.kit.Backdrop.forget(Prefs.of(this@SettingsActivity), it) }
-                    build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
-                } else null))
-            for ((key, name) in listOf("image_cover" to "Cover screen image", "image_main" to "Main screen image")) {
-                val set = Prefs.of(this@SettingsActivity).getString(key, null) != null
-                addView(row(name, if (set) "Your own image is used behind the glass on this screen"
-                    else "Uses the system wallpaper. If the glass shows the wrong picture here, choose the same image you use as this screen's wallpaper.",
-                    if (set) button("Clear", primary = false) { Prefs.of(this@SettingsActivity).edit().remove(key).apply(); Backdrop.invalidate(); Look.changed(this@SettingsActivity); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) } }
-                    else button("Choose", primary = false) { pickImage(key) }))
-            }
-        })
-
-        // ---- Icons: the marks in the widgets come from the home screen's icon pack
-        val packs = Icons.packs(this)
-        if (packs.isNotEmpty()) {
-            order.at("Icons", Tier.LOOK)
-            column.addView(eyebrow("Icons"))
-            column.addView(card().apply {
-                val inUse = Icons.pack(this@SettingsActivity)
-                addView(label("The music widget's player icon is taken from the icon pack you use on the home screen.",
-                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
-                (packs.toList() + (null to "Each app's own icon")).forEach { (pkg, name) ->
-                    val on = pkg == inUse
-                    addView(row(name, if (on) "In use" else "", if (on) status(true, "In use") else button("Use", primary = false) {
-                        Icons.setPack(this@SettingsActivity, pkg); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
-                    }))
-                }
-            })
-        }
-
-        // ---- Sizes: what each widget was told and what it measured, for tuning on the phone
+        // ---- Diagnostics (29 Nov 2026): technical readings, folded at the foot in one row
         val placed = Kind.entries.flatMap { Widgets.ids(this, it).toList() }
-        if (placed.isNotEmpty()) {
-            order.at("Sharpness", Tier.TECHNICAL)
-            column.addView(eyebrow("Sharpness"))
-            column.addView(card().apply {
-                addView(label("Each widget is drawn to the exact pixels it occupies once two taps on it at rest have measured it. Until then it uses the size the launcher reports, which may be wrong and look soft.",
-                    13f, Palette.MUTED).apply { setPadding(0, px(14), 0, px(6)) })
+        order.at("Diagnostics", Tier.TECHNICAL)
+        column.addView(eyebrow("Diagnostics"))
+        column.addView(folded("diagnostics", "Readings and logs", "Sharpness, Partenza's log and the widget size report, for when something looks wrong") { into ->
+            if (placed.isNotEmpty()) {
+                into.addView(row("Sharpness", "Each widget is drawn to the exact pixels it occupies once two taps on it at rest have measured it. Until then it uses the size the launcher reports, which may be wrong and look soft.", null))
                 placed.forEach { id ->
                     val d = Prefs.of(this@SettingsActivity).getString("diag_$id", null) ?: return@forEach
-                    addView(label(d, 12.5f, if (d.contains("measured")) Palette.IVORY else Palette.WARN).apply { setPadding(0, px(8), 0, px(8)) })
+                    into.addView(label(d, 12.5f, if (d.contains("measured")) Palette.IVORY else Palette.WARN).apply { setPadding(0, px(8), 0, px(8)) })
                 }
-            })
-        }
+            }
+            partenzaLog(into)
+            sizesRow(into)
+        })
 
-        // ---- Widget sizes (27 Nov 2026): what the launcher tells each widget against what it has
-        order.at("Widget sizes", Tier.TECHNICAL)
-        column.addView(eyebrow("Widget sizes"))
-        sizesSection(column)
-
+        // ---- How it works, folded (29 Nov 2026)
         order.at("How it works", Tier.NOTES)
         column.addView(eyebrow("How it works"))
-        column.addView(label(NOTES, 13.5f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), 0) })
+        column.addView(folded("notes", "How it works", "The finishes, the glass and how each widget fits its space") { into ->
+            into.addView(label(NOTES, 13.5f, Palette.MUTED))
+        })
+    }
+
+    /** Rows that fold away and stay open or closed across a rebuild (a toggle inside rebuilds the page). */
+    private val openFolds = mutableSetOf<String>()
+
+    private fun folded(key: String, title: String, sub: String, fill: (LinearLayout) -> Unit): View {
+        val me = this
+        return LinearLayout(me).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Palette.SURFACE, px(22).toFloat(), Palette.HAIRLINE, px(1))
+            val body = LinearLayout(me).apply { orientation = LinearLayout.VERTICAL; setPadding(px(18), 0, px(18), px(14)) }
+            val chevron = label("›", 22f, Palette.MUTED, 300).apply { rotation = if (key in openFolds) 270f else 90f }
+            addView(row(title, sub, chevron).apply {
+                isClickable = true
+                setOnClickListener {
+                    val open = key !in openFolds
+                    if (open) openFolds += key else openFolds -= key
+                    (rootView as? android.view.ViewGroup)?.let { android.transition.TransitionManager.beginDelayedTransition(it) }
+                    body.visibility = if (open) View.VISIBLE else View.GONE
+                    chevron.animate().rotation(if (open) 270f else 90f).setDuration(240).start()
+                }
+            })
+            fill(body)
+            body.visibility = if (key in openFolds) View.VISIBLE else View.GONE
+            addView(body, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun following(names: List<String>) = when (names.size) {
+        0 -> "Following no players"
+        1 -> "Following ${names[0]}"
+        2 -> "Following ${names[0]} and ${names[1]}"
+        else -> "Following ${names[0]}, ${names[1]} and ${names.size - 2} more"
     }
 
     private fun search(name: String, into: LinearLayout) {

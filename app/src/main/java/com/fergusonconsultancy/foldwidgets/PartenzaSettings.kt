@@ -29,7 +29,7 @@ fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
         val (title, note) = when {
             !Partenza.on(me) -> "Off" to "Add a TomTom key below to start."
             !Partenza.calendarAllowed(me) -> "Waiting for the calendar" to "Allow the calendar under Access."
-            d == null || now >= d.start -> "Nothing to leave for" to "No event with a place in the next day, or not checked yet. The log below says which."
+            d == null || now >= d.start -> "Nothing to leave for" to "No event with a place in the next day, or not checked yet. The log under Diagnostics says which."
             else -> PartenzaRules.line(d, zone) to
                 "${d.where} · ${d.delayMin} min of the drive is traffic · ${d.bufferMin} min buffer · from ${d.from} · checked ${PartenzaRules.clock(d.checkedAt, zone)}"
         }
@@ -47,7 +47,7 @@ fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
     column.addView(card().apply {
         val key = Partenza.key(me)
         if (key != null) {
-            addView(row("TomTom key", "${key.length} characters, ending ${key.takeLast(4)}. Kept on this phone only. Partenza uses TomTom's Routing API, and its Search API when the phone can't find a place itself.",
+            addView(row("TomTom key", "Saved on this phone, ending ${key.takeLast(4)}",
                 button("Remove", primary = false) { Partenza.setKey(me, null); rebuild() }))
         } else {
             addView(row("TomTom key", "From developer.tomtom.com: sign in, open Keys, and copy the key with the Routing and Search APIs. Paste it here; it stays on this phone.", null))
@@ -84,11 +84,16 @@ fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
                 if (bg) status(true) else button("Allow", primary = false) { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 32) }))
         }
     })
+}
 
+/** Partenza's log (29 Nov 2026): technical, so it lives folded under Settings › Diagnostics. */
+fun Activity.partenzaLog(into: LinearLayout) {
+    val me = this
     // ---- The log: a week of it against the real diary, before anything is drawn
-    column.addView(card().apply {
+    into.addView(LinearLayout(me).apply {
+        orientation = LinearLayout.VERTICAL
         val lines = Partenza.logLines(me)
-        addView(row("Log", if (lines.isEmpty()) "Nothing yet." else "Every check, newest first: the drive, the traffic, where it started, and why it ran.",
+        addView(row("Partenza log", if (lines.isEmpty()) "Nothing yet." else "Every check, newest first: the drive, the traffic, where it started, and why it ran.",
             if (lines.isEmpty()) null else button("Share", primary = false) {
                 val text = lines.asReversed().joinToString("\n")
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
