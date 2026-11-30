@@ -95,6 +95,20 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /**
+     * Folding, unfolding or turning the phone rebuilds the page in place, keeping your place on it,
+     * instead of Android tearing the activity down (30 Nov 2026: on the emulator the system taskbar
+     * resizing the window and the activity being recreated set each other off in a loop).
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::column.isInitialized) return
+        if (preview) { column.post { buildPreview() }; return }
+        val at = scroller.scrollY
+        build()
+        scroller.post { scroller.scrollTo(0, at) }
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::column.isInitialized) return
