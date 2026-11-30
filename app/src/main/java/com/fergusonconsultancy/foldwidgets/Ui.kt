@@ -112,7 +112,24 @@ fun Context.screen(): Pair<ScrollView, LinearLayout> {
  */
 class FinishTile(c: Context, val finish: Finish?, var chosen: Boolean, onPick: (Finish?) -> Unit) : LinearLayout(c) {
     private val picture = object : View(c) {
+        // 30 Nov 2026: the tile is painted once into a picture and reused. Painting it afresh on
+        // every frame made a new ground and a new glass surface for each of twenty-odd tiles while
+        // the page scrolled, and the emulator's graphics gave out. Painted again only when its
+        // size, its ring or the finish it shows changes.
+        private var cache: Bitmap? = null
+        private var cacheKey = ""
+
         override fun onDraw(canvas: Canvas) {
+            if (width <= 0 || height <= 0) return
+            val key = "${width}x$height $chosen ${finish ?: Prefs.defaultFinish(context)}"
+            if (cache == null || key != cacheKey) {
+                cache = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { paintTile(Canvas(it)) }
+                cacheKey = key
+            }
+            canvas.drawBitmap(cache!!, 0f, 0f, null)
+        }
+
+        private fun paintTile(canvas: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
             if (w <= 0f) return
             // The ground: warm stone fading to a dark photograph-like green, crossed by fine diagonal
