@@ -190,7 +190,10 @@ class CopertinaProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
 }
 
-/** Settings → Copertina: what is being shared now, and the log of what each player handed over. */
+/**
+ * Settings → Copertina: what is being shared now. The log of what each player handed over is
+ * technical, so since 30 Nov 2026 it lives folded under Settings › Diagnostics (copertinaLog).
+ */
 fun Activity.copertinaSection(column: LinearLayout) {
     val me = this
     column.addView(eyebrow("Copertina"))
@@ -205,8 +208,16 @@ fun Activity.copertinaSection(column: LinearLayout) {
             else -> "#%06X  #%06X".format(n.a, n.b ?: n.a)
         }
         addView(row("Now", now, null))
+    })
+}
+
+/** Copertina's log (30 Nov 2026): under Settings › Diagnostics, beside Partenza's. */
+fun Activity.copertinaLog(into: LinearLayout) {
+    val me = this
+    into.addView(LinearLayout(me).apply {
+        orientation = LinearLayout.VERTICAL
         val lines = Copertina.logLines(me)
-        addView(row("Log", if (lines.isEmpty()) "Nothing yet. Play something with artwork." else "Each track, newest first: the player, which artwork key it gave and its size, and the two colours.",
+        addView(row("Copertina log", if (lines.isEmpty()) "Nothing yet. Play something with artwork." else "Each track, newest first: the player, which artwork key it gave and its size, and the two colours.",
             if (lines.isEmpty()) null else button("Share", primary = false) {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "Copertina log").putExtra(Intent.EXTRA_TEXT, lines.asReversed().joinToString("\n")), "Share the Copertina log"))

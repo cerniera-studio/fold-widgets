@@ -135,6 +135,13 @@ class SettingsActivity : Activity() {
         column.addView(label("Fold Widgets", 36f, Palette.IVORY, display = true))
         column.addView(label("Music, agenda and weather, in the finishes of the taskbar", 14f, Palette.MUTED).apply { setPadding(0, px(8), 0, 0) })
 
+        // ---- How it works (30 Nov 2026): part of the app's introduction, under its one line, not
+        // at the foot below the logs. It explains the finishes and glass that lead the page, so it
+        // sits before them; folded, it costs one row. Not a section, so the order check doesn't see it.
+        column.addView(folded("notes", "How it works", "The finishes, the glass and how each widget fits its space") { into ->
+            into.addView(label(NOTES, 13.5f, Palette.MUTED))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(22) })
+
         // ---- Access (29 Nov 2026): only what is missing. When everything is allowed it isn't shown.
         val music = Media.allowed(this)
         val cal = Agenda.allowed(this)
@@ -346,11 +353,12 @@ class SettingsActivity : Activity() {
         order.at("Copertina", Tier.FAMILY)
         copertinaSection(column)
 
-        // ---- Diagnostics (29 Nov 2026): technical readings, folded at the foot in one row
+        // ---- Diagnostics (29 Nov 2026): technical readings, folded at the foot in one row.
+        // 30 Nov: Copertina's log joins Partenza's here; the page now ends on this one row.
         val placed = Kind.entries.flatMap { Widgets.ids(this, it).toList() }
         order.at("Diagnostics", Tier.TECHNICAL)
         column.addView(eyebrow("Diagnostics"))
-        column.addView(folded("diagnostics", "Readings and logs", "Sharpness, Partenza's log and the widget size report, for when something looks wrong") { into ->
+        column.addView(folded("diagnostics", "Readings and logs", "Sharpness, the Partenza and Copertina logs, and the widget sizes. For when something looks wrong.") { into ->
             if (placed.isNotEmpty()) {
                 into.addView(row("Sharpness", "Each widget is drawn to the exact pixels it occupies once two taps on it at rest have measured it. Until then it uses the size the launcher reports, which may be wrong and look soft.", null))
                 placed.forEach { id ->
@@ -359,14 +367,8 @@ class SettingsActivity : Activity() {
                 }
             }
             partenzaLog(into)
+            copertinaLog(into)
             sizesRow(into)
-        })
-
-        // ---- How it works, folded (29 Nov 2026)
-        order.at("How it works", Tier.NOTES)
-        column.addView(eyebrow("How it works"))
-        column.addView(folded("notes", "How it works", "The finishes, the glass and how each widget fits its space") { into ->
-            into.addView(label(NOTES, 13.5f, Palette.MUTED))
         })
     }
 
@@ -375,11 +377,18 @@ class SettingsActivity : Activity() {
 
     private fun folded(key: String, title: String, sub: String, fill: (LinearLayout) -> Unit): View {
         val me = this
+        // 30 Nov 2026: the same inset and corners as card(), so the title lines up with every other
+        // row on the page instead of touching the card's edge; the chevron sits in a fixed square.
         return LinearLayout(me).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Palette.SURFACE, px(22).toFloat(), Palette.HAIRLINE, px(1))
-            val body = LinearLayout(me).apply { orientation = LinearLayout.VERTICAL; setPadding(px(18), 0, px(18), px(14)) }
-            val chevron = label("›", 22f, Palette.MUTED, 300).apply { rotation = if (key in openFolds) 270f else 90f }
+            background = rounded(Palette.SURFACE, px(20).toFloat(), Palette.HAIRLINE, px(1))
+            setPadding(px(18), px(6), px(18), px(6))
+            val body = LinearLayout(me).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(10)) }
+            val chevron = label("›", 22f, Palette.MUTED, 300).apply {
+                gravity = Gravity.CENTER
+                width = px(28); height = px(28)
+                rotation = if (key in openFolds) 270f else 90f
+            }
             addView(row(title, sub, chevron).apply {
                 isClickable = true
                 setOnClickListener {
