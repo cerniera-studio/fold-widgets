@@ -79,7 +79,7 @@ class SettingsActivity : Activity() {
             Kind.WEATHER to android.util.SizeF(190f, 164f), Kind.MONTH to android.util.SizeF(190f, 164f),
             // Momento composed: its face with two sample notes along the foot (21 Nov 2026)
             Kind.MOMENTO to android.util.SizeF(256f, 300f)).forEachIndexed { n, (kind, up) ->
-            Momento.sample = if (kind == Kind.MOMENTO) listOf("17:30 · Newcastle v Arsenal", "Sunset 15:59") else null
+            Momento.sample = if (kind == Kind.MOMENTO) listOf("17:30 · Book club", "Sunset 15:59") else null
             column.addView(eyebrow(kind.name.lowercase()))
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
             val turned = android.util.SizeF(up.width * 1.6f, up.height * 0.62f)
