@@ -33,7 +33,7 @@ object Sample {
         title = "Evening Light", artist = "The Quiet Hours", album = "Long Shadows", art = artwork(), accent = 0xFFE0A77A.toInt(),
         playing = false, position = 84_000L, updated = 0L, speed = 1f, duration = 240_000L, actions = 0L, open = null)
 
-    fun place() = Place("Leeds", 53.8, -1.55)
+    fun place() = Place("Lisbon", 38.72, -9.14)
 
     fun forecast(): Forecast {
         val hours = (0 until 8).map { i -> val h = (9 + i) % 24; Hour("$h:00", 7.0 + i % 3, if (i % 3 == 0) 3 else 1, true, h, if (i == 4) 40 else null) }
@@ -55,11 +55,11 @@ object Sample {
         today.timeInMillis
         return listOf(
             ev(1, "Team stand-up", 0, 23, 30, 15, green, "Studio"),
-            ev(2, "Lunch with Sam", 1, 13, 0, 60, gold, "The Corn Exchange"),
+            ev(2, "Lunch with Sam", 1, 13, 0, 60, gold, "The Garden Café"),
             ev(3, "Bank holiday", 1, 0, 0, 1440, green, allDay = true),
-            ev(4, "Five-a-side", 1, 18, 30, 60, red, "Soccer Centre"),
+            ev(4, "Five-a-side", 1, 18, 30, 60, red, "Sports centre"),
             ev(5, "Dentist", 2, 9, 0, 30, gold),
-            ev(6, "Arsenal v Spurs", 3, 16, 30, 120, red),
+            ev(6, "Concert in the park", 3, 16, 30, 120, red),
         ).sortedWith(compareBy<Occurrence> { it.day }.thenBy { !it.allDay }.thenBy { it.begin })
     }
 }

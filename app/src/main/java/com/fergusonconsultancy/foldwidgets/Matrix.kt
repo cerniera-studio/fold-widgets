@@ -30,7 +30,7 @@ object Matrix {
 
     fun render(c: Context) {
         Sample.on = true
-        Momento.sample = listOf("17:30 · Newcastle v Arsenal", "Carry on · The Watch Enthusiast Who Wasn't Buying · 9 min left")
+        Momento.sample = listOf("17:30 · Book club", "Carry on · A Long Read · 9 min left")
         try {
             val dir = File(c.filesDir, "matrix").apply { deleteRecursively(); mkdirs() }
             val d = 2.625f
@@ -56,6 +56,7 @@ object Matrix {
                 val bmp = whole(c, previewId(cls), kind, size, PREVIEW_DENSITY, Finish.CARBONIO, Ground.flat(0xFF16191A.toInt()))
                 save(onCanvas(bmp), File(previews, "preview_$name.png"))
             }
+            showcase(c, File(c.filesDir, "showcase").apply { deleteRecursively(); mkdirs() })
         } finally { Sample.on = false; Momento.sample = null }
     }
 
@@ -99,6 +100,64 @@ object Matrix {
             y += st.height(o, false) * k
         }
         return bmp
+    }
+
+    /**
+     * Pictures for the studio's site (4 Dec 2026): the widgets as they'd sit on a home screen, each
+     * in a different finish over one sample wallpaper, on the cover screen (411 x 960 dp) and the
+     * main screen (859 x 896 dp), at the cover's density. Every glass finish reads the wallpaper
+     * that is really behind it.
+     */
+    private fun showcase(c: Context, dir: File) {
+        val d = PREVIEW_DENSITY
+        data class Spot(val kind: Kind, val x: Float, val y: Float, val w: Float, val h: Float, val finish: Finish)
+        fun scene(name: String, wDp: Float, hDp: Float, spots: List<Spot>) {
+            val wall = wallpaper(Math.round(wDp * d), Math.round(hDp * d))
+            val out = wall.copy(Bitmap.Config.ARGB_8888, true)
+            val cv = Canvas(out)
+            for ((n, s) in spots.withIndex()) {
+                val x = Math.round(s.x * d); val y = Math.round(s.y * d)
+                val w = Math.round(s.w * d).coerceAtMost(wall.width - x); val h = Math.round(s.h * d).coerceAtMost(wall.height - y)
+                val ground = Ground.of(Bitmap.createBitmap(wall, x, y, w, h), 0, true)
+                val bmp = whole(c, -10 - n, s.kind, SizeF(w / d, h / d), d, s.finish, ground)
+                cv.drawBitmap(bmp, x.toFloat(), y.toFloat(), null)
+            }
+            save(out, File(dir, "$name.png"))
+        }
+        scene("cover", 411f, 960f, listOf(
+            Spot(Kind.MUSIC, 13f, 96f, 385f, 226f, Finish.GOCCIA),
+            Spot(Kind.WEATHER, 13f, 338f, 188f, 164f, Finish.CRISTALLO),
+            Spot(Kind.MONTH, 210f, 338f, 188f, 164f, Finish.ROSSO),
+            Spot(Kind.AGENDA, 13f, 518f, 385f, 300f, Finish.VETRO)))
+        scene("main", 859f, 896f, listOf(
+            Spot(Kind.MUSIC, 24f, 72f, 255f, 361f, Finish.OTTONE),
+            Spot(Kind.WEATHER, 24f, 449f, 255f, 267f, Finish.CERAMICA),
+            Spot(Kind.AGENDA, 295f, 72f, 300f, 480f, Finish.AVORIO),
+            Spot(Kind.WEATHER, 611f, 72f, 224f, 226f, Finish.MEMBRANE),
+            Spot(Kind.MONTH, 611f, 314f, 224f, 238f, Finish.VISCONTI),
+            Spot(Kind.MONTH, 295f, 568f, 300f, 148f, Finish.CARBONIO)))
+    }
+
+    /** A sample wallpaper: smoked green deepening from the upper left, a low warm sun and a fine grain. */
+    private fun wallpaper(w: Int, h: Int): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        cv.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
+            shader = android.graphics.RadialGradient(w * 0.3f, h * 0.25f, maxOf(w, h) * 0.95f,
+                intArrayOf(0xFF2C3A31.toInt(), 0xFF141C18.toInt(), 0xFF070A09.toInt()), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        })
+        val sunX = w * 0.72f; val sunY = h * 0.82f; val r = minOf(w, h) * 0.16f
+        cv.drawCircle(sunX, sunY, r * 3.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(sunX, sunY, r * 3.2f, intArrayOf(0x66D9A45A, 0x00D9A45A), null, android.graphics.Shader.TileMode.CLAMP)
+        })
+        cv.drawCircle(sunX, sunY, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE7C07E.toInt() })
+        val rnd = java.util.Random(7)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(w * h / 90) {
+            dot.color = if (rnd.nextInt(5) == 0) 0x55D9BB86 else 0x2EF6F1E6
+            cv.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h, 1f + rnd.nextFloat() * 1.6f, dot)
+        }
+        return b
     }
 
     private fun save(b: Bitmap, f: File) = f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }

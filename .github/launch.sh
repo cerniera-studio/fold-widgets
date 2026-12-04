@@ -13,7 +13,7 @@ mkdir -p shots
 # Every widget by its own painter over sample content, at the size matrix, and the picker's previews (22 Nov 2026)
 adb shell am start -W -n $PKG/.SettingsActivity --es open matrix >/dev/null
 for i in $(seq 1 90); do adb shell run-as $PKG ls files/matrix.done >/dev/null 2>&1 && break; sleep 2; done
-for d in matrix previews; do
+for d in matrix previews showcase; do
   mkdir -p shots/$d
   for f in $(adb shell run-as $PKG ls files/$d 2>/dev/null | tr -d '\r'); do adb exec-out run-as $PKG cat files/$d/$f > shots/$d/$f; done
 done
