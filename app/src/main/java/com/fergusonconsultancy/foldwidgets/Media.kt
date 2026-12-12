@@ -94,7 +94,14 @@ object Media {
         browsers = found; found
     }
 
+    /**
+     * Cerniera's own players with a face of their own: never followed, never listed (12 Dec 2026,
+     * Mechack: Nastro stands apart from the widgets; its cassette is its own surface).
+     */
+    private val APART = setOf("com.fergusonconsultancy.nastro")
+
     fun follows(c: Context, pkg: String): Boolean {
+        if (pkg in APART) return false
         val p = Prefs.of(c)
         if (pkg in p.getStringSet("music_follow", emptySet())!!) return true
         if (pkg in p.getStringSet("music_ignore", emptySet())!!) return false
@@ -121,7 +128,7 @@ object Media {
     /** Players settings offers: every installed library app and every app seen holding a session. */
     fun candidates(c: Context): List<String> =
         (libraries(c) + Prefs.of(c).getStringSet("music_seen", emptySet())!!)
-            .filter { it != c.packageName && (it in libraries(c) || c.packageManager.getLaunchIntentForPackage(it) != null) }
+            .filter { it != c.packageName && it !in APART && (it in libraries(c) || c.packageManager.getLaunchIntentForPackage(it) != null) }
             .distinct().sortedBy { label(c, it).lowercase() }
 
     // ---- What Play starts when nothing is playing ------------------------------------------------
