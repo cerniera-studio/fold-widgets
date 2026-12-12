@@ -39,6 +39,7 @@ object Momento {
     private val FACE = mapOf(
         Moments.LEAVING_SOON to Kind.AGENDA, Moments.LISTENING to Kind.MUSIC, Moments.RAIN_COMING to Kind.WEATHER,
         Moments.OCCASION to Kind.AGENDA, Moments.SUNSET to Kind.WEATHER, Moments.WINDING_DOWN to Kind.AGENDA,
+        Moments.WAKING to Kind.AGENDA,
     )
     val KINDS = FACE.keys
 
@@ -128,8 +129,51 @@ object Momento {
 
     /** What widget [id] reads now: every moment, the one offered, and the face it shows. */
     /** [swapped]: showing a note's face after a tap on it. [learned]: the rest face came from learning. */
+    /** [leave]: the music kept the face though it's nearly time to go; this is the leave-by line it carries. */
     class Reading(val moments: List<Moment>, val offered: Moment?, val face: Kind, val pinned: Boolean,
-                  val swapped: Boolean = false, val learned: Boolean = false)
+                  val swapped: Boolean = false, val learned: Boolean = false, val leave: String? = null)
+
+    // ---- Waking, from Sveglia (12 Dec 2026) ---------------------------------------------------
+    //
+    // Sveglia sends com.cerniera.MOMENTO_REFRESH with "woke" (epoch ms) when an alarm is stopped,
+    // not snoozed. For the next 45 minutes Momento gives the morning: the agenda (the day's first
+    // things), with today's weather and Partenza's leave-by along its foot. Sure at first, easing.
+    // It replaces the Kit's own waking guess, which Fold Widgets can't feed (it hears no power events).
+
+    const val WAKE_MS = 45 * 60_000L
+
+    fun woke(c: Context, at: Long) = Prefs.of(c).edit().putLong("momento_woke", at).apply()
+    private fun wokeAt(c: Context): Long? = Prefs.of(c).getLong("momento_woke", 0L).takeIf { it > 0L }
+
+    private fun waking(c: Context, now: Long): Moment? {
+        val at = wokeAt(c)?.takeIf { it <= now + 60_000L && now - it < WAKE_MS } ?: return null
+        val mins = ((now - at).coerceAtLeast(0L) / 60_000f)
+        val conf = 0.9f - 0.15f * (mins / 45f)
+        val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()))
+        return Moment(Moments.WAKING, conf, "Up at $hm", listOf("Sveglia's alarm stopped at $hm, ${mins.toInt()} min ago · ${"%.2f".format(java.util.Locale.UK, conf)}"))
+    }
+
+    // ---- Leaving, while music plays (12 Dec 2026) ----------------------------------------------
+    //
+    // Music playing keeps its face as leave-by nears, carrying the leave line, and hands the face to
+    // the agenda ten minutes before it's time to go. With Partenza's estimate that's its leave-by;
+    // without one, half an hour before the event.
+
+    private const val HAND_OVER = 10 * 60_000L
+
+    /** When to leave for the next event: Partenza's leave-by when it has one for this event, else 30 min before. */
+    private fun leaveBy(sig: Signals, now: Long): Pair<Long, com.cerniera.kit.Departure?>? {
+        val e = sig.event ?: return null
+        val d = runCatching { com.cerniera.kit.PartenzaRules.current(sig.leave, e, now) }.getOrNull()
+        return (d?.leaveBy ?: (e.start - 30 * 60_000L)) to d
+    }
+
+    private fun leaveLine(sig: Signals, d: com.cerniera.kit.Departure?): String? {
+        val zone = java.time.ZoneId.systemDefault()
+        fun hm(t: Long) = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(t).atZone(zone))
+        if (d != null) return "Leave ${hm(d.leaveBy)} · ${d.driveMin} min drive · ${d.title}"
+        return sig.event?.let { "${hm(it.start)} · ${it.title}" }
+    }
 
     fun read(c: Context, id: Int, now: Long = System.currentTimeMillis()): Reading {
         if (Sample.on && id < 0) return Reading(emptyList(), null, Kind.AGENDA, false)
@@ -139,7 +183,7 @@ object Momento {
         val playing = sig.playing?.playing == true
         // Senso's moments, each moved by what Momento has learned for this slot of the week. Music
         // that is actually playing is never held back by learning (12 Dec 2026): it takes the face.
-        val moments = Rules.read(sig, now).filter { it.kind in KINDS }.map { m ->
+        val moments = (Rules.read(sig, now).filter { it.kind in KINDS && it.kind != Moments.WAKING } + listOfNotNull(waking(c, now))).map { m ->
             val learnt = MomentoLearn.adjust(c, m.kind.id, now)
             val a = if (m.kind == Moments.LISTENING && playing) learnt.coerceAtLeast(0f) else learnt
             if (a == 0f) m else m.copy(confidence = (m.confidence + a).coerceIn(0f, 1f),
@@ -158,9 +202,14 @@ object Momento {
         // the music then waits in a note. Otherwise Senso's pick, held against flicker.
         val listening = moments.firstOrNull { it.kind == Moments.LISTENING }
         val picked = Rules.pick(moments, KINDS, held)
-        val offered = if (playing && listening != null && picked?.kind != Moments.LEAVING_SOON) listening else picked
+        // Leaving soon while music plays: the music keeps the face, carrying the leave line, until ten
+        // minutes before leave-by (12 Dec 2026)
+        val by = if (playing && picked?.kind == Moments.LEAVING_SOON) leaveBy(sig, now) else null
+        val keepMusic = by != null && by.first - now > HAND_OVER
+        val offered = if (playing && listening != null && (picked?.kind != Moments.LEAVING_SOON || keepMusic)) listening else picked
+        val leave = if (keepMusic && offered?.kind == Moments.LISTENING) leaveLine(sig, by!!.second) else null
         if (offered?.kind != held) Prefs.of(c).edit().putString("momento_held_$id", offered?.kind?.id).apply()
-        if (offered != null) return Reading(moments, offered, FACE.getValue(offered.kind), false)
+        if (offered != null) return Reading(moments, offered, FACE.getValue(offered.kind), false, leave = leave)
         // Nothing sure enough: the month, or the face learned for this slot
         val learned = MomentoLearn.rest(c, now)?.let { Moments.of(it) }?.let { FACE[it] }
         return Reading(moments, null, learned ?: REST, false, learned = learned != null)
@@ -183,6 +232,10 @@ object Momento {
         rain(c, now)?.let { r -> times += r.startsAt - 2 * 3_600_000L; times += r.startsAt - 3_600_000L; times += r.startsAt + 15 * 60_000L }
         // A paused track keeps the music face for Rules.PAUSE_GRACE, then gives way
         playing(c, now)?.takeIf { !it.playing }?.let { p -> times += p.since + Rules.PAUSE_GRACE + 1_000L }
+        // The morning after Sveglia's alarm runs out; music hands over to the agenda before leave-by
+        wokeAt(c)?.let { times += it + WAKE_MS + 1_000L }
+        ids.forEach { id -> event(c, id, now)?.let { e -> times += e.start - 30 * 60_000L - HAND_OVER } }
+        runCatching { com.cerniera.kit.Partenza.stored(c) }.getOrNull()?.let { d -> times += d.leaveBy - HAND_OVER }
         // A knot coming due turns its note from a time to "Late"
         knot(c)?.takeIf { !it.late }?.let { times += it.due + 1_000L }
         // A note's swap running out
@@ -322,6 +375,17 @@ object Momento {
         fun isToday(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalDate() == today
         val out = LinkedHashMap<String, String>()
         fun note(key: String, text: String?) { if (text != null) out.putIfAbsent(key, text) }
+        // The leave line the music carries comes first, before anything else (a tap brings the agenda)
+        r.leave?.let { note("leaving_soon", it) }
+        // The morning after Sveglia: Partenza's leave-by for today, then today's weather
+        if (r.offered?.kind == Moments.WAKING) {
+            runCatching { com.cerniera.kit.Partenza.stored(c) }.getOrNull()?.takeIf { it.leaveBy > now && isToday(it.leaveBy) }
+                ?.let { d -> note("leaving_soon", "Leave ${hm(d.leaveBy)} · ${d.driveMin} min drive · ${d.title}") }
+            Weather.forecast(c)?.takeIf { now - it.fetched < 6 * 3_600_000L }?.let { fc ->
+                val rain = s.rain?.takeIf { it.chance >= 0.4f && isToday(it.startsAt) }?.let { "rain from ${hm(it.startsAt)}" } ?: "dry"
+                note("rain_coming", "Today ${Weather.deg(fc.high)} / ${Weather.deg(fc.low)} · $rain")
+            }
+        }
         // Moments nearly sure enough, whose face isn't the one showing
         r.moments.filter { it.kind != r.offered?.kind && !it.dismissed && it.confidence >= NOTE_AT && FACE[it.kind] != r.face }
             .forEach { m ->
@@ -396,7 +460,8 @@ object Momento {
                 val cy = rowTop + ROW / 2f
                 dot.color = s.accent(x, cy)
                 canvas.drawCircle(x + 2f, cy, 2f, dot)
-                val tp = c.meta(s.ink(x + 10f, cy))
+                // The leave line the music carries is set in the finish's light: it's the one to act on
+                val tp = c.meta(if (r.leave != null && key == "leaving_soon") s.accent(x + 10f, cy) else s.ink(x + 10f, cy))
                 val text = fit(n, tp, width)
                 canvas.drawText(text, x + 10f, cy + capHeight(tp) / 2f, tp)
                 // A tap on a note swaps to its face (and teaches Momento); the row is the target
