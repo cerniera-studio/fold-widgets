@@ -82,6 +82,8 @@ abstract class Widget : AppWidgetProvider() {
     }
 
     override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, options: Bundle) {
+        // A resize: any note tap that came with it wasn't a choice (12 Dec 2026)
+        if (kind == Kind.MOMENTO) runCatching { Momento.resized(c, id) }
         Widgets.inBackground(this) { Widgets.render(c, id) }
     }
 
@@ -366,6 +368,8 @@ object Widgets {
         val bitmap = l.finish
         val rv = RemoteViews(c.packageName, if (listed) R.layout.widget_list else R.layout.widget)
         if (!listed) { Canvas(bitmap).drawBitmap(l.content, 0f, 0f, null); l.content.recycle() }
+        // Momento showing a face without a list: the next agenda it becomes starts at the top
+        if (!listed && drawn == Kind.MOMENTO) Prefs.of(c).edit().remove("momento_listface_$id").apply()
         if (listed) {
             // 22 Nov 2026: the date and Momento's notes had been part of the one picture, with the list
             // laid over it by margins. When the launcher showed the picture at another size than the
@@ -388,6 +392,12 @@ object Widgets {
                 .putExtra(AgendaRows.EXTRA_W, key.width).putExtra(AgendaRows.EXTRA_H, key.height)
                 .putExtra(AgendaRows.EXTRA_K, scene.listScale).putExtra(AgendaRows.EXTRA_FACE_H, scene.listFaceH)
                 .setData(Uri.parse("foldwidgets://rows/$id/${key.width.toInt()}x${key.height.toInt()}/${scene.listFaceH.toInt()}")))
+            // Momento turning into the agenda starts its list at the top, not where an earlier agenda was left (12 Dec 2026)
+            if (kindOf(c, id) == Kind.MOMENTO) {
+                val face = runCatching { Momento.face(c, id).name }.getOrNull()
+                val p = Prefs.of(c)
+                if (face != null && p.getString("momento_listface_$id", null) != face) { rv.setScrollPosition(R.id.list, 0); p.edit().putString("momento_listface_$id", face).apply() }
+            }
             rv.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(c, id * 32 + 31,
                 Intent(c, TapActivity::class.java).setData(Uri.parse("foldwidgets://row/$id"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
