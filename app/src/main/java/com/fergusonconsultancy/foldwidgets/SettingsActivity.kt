@@ -553,6 +553,8 @@ class ConfigureActivity : Activity() {
                 r.pinned -> "Pinned to ${r.face.name.lowercase()}."
                 r.swapped -> "${r.face.name.lowercase().replaceFirstChar { it.uppercase() }}: you tapped its note. Back to the moment at " +
                     java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(Momento.swapEnds(me, id) ?: System.currentTimeMillis())) + "."
+                r.offered?.kind == com.cerniera.kit.Kind.LISTENING && Media.now(me)?.playing == true ->
+                    "Music: ${Media.now(me)?.app ?: "a player"} is playing, so it has the face until it stops. Only leaving soon can take it."
                 r.offered != null -> "${r.face.name.lowercase().replaceFirstChar { it.uppercase() }}: ${r.offered.kind.label.lowercase()}, ${r.offered.percent}%. ${r.offered.why}."
                 r.learned -> "${r.face.name.lowercase().replaceFirstChar { it.uppercase() }}: nothing is sure enough to change it, and you usually want this at this time."
                 else -> "The month: nothing is sure enough (60%) to change it."

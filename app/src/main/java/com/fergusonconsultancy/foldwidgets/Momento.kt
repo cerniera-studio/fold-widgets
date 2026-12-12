@@ -28,7 +28,8 @@ import com.cerniera.kit.Kind as Moments
  *
  * The moments are the Kit's own (Senso's rules), read from what is on the phone when the widget is
  * drawn, so Momento, Lume in Fold Taskbar and the rest of the family agree on what the moment is.
- * Rules of trust: one thing at a time, only above 60%; what it showed holds against flicker;
+ * Music actually playing takes the face whatever else is near (12 Dec 2026), giving way only to
+ * leaving soon. Rules of trust: one thing at a time, only above 60%; what it showed holds against flicker;
  * Settings → Momento says what each one sees and why; and each can be pinned to one face, which
  * turns Fluido off for it.
  */
@@ -133,19 +134,31 @@ object Momento {
     fun read(c: Context, id: Int, now: Long = System.currentTimeMillis()): Reading {
         if (Sample.on && id < 0) return Reading(emptyList(), null, Kind.AGENDA, false)
         pinned(c, id)?.let { return Reading(emptyList(), null, it, true) }
-        // Senso's moments, each moved by what Momento has learned for this slot of the week
-        val moments = Rules.read(signals(c, id, now), now).filter { it.kind in KINDS }.map { m ->
-            val a = MomentoLearn.adjust(c, m.kind.id, now)
+        val sig = signals(c, id, now)
+        // Something playing in a followed player (Spotify, Poweramp, whatever Settings › Music follows)
+        val playing = sig.playing?.playing == true
+        // Senso's moments, each moved by what Momento has learned for this slot of the week. Music
+        // that is actually playing is never held back by learning (12 Dec 2026): it takes the face.
+        val moments = Rules.read(sig, now).filter { it.kind in KINDS }.map { m ->
+            val learnt = MomentoLearn.adjust(c, m.kind.id, now)
+            val a = if (m.kind == Moments.LISTENING && playing) learnt.coerceAtLeast(0f) else learnt
             if (a == 0f) m else m.copy(confidence = (m.confidence + a).coerceIn(0f, 1f),
                 reasons = m.reasons + "learned (${MomentoLearn.describe(MomentoLearn.slot(now)).lowercase()}) · ${"%+.2f".format(java.util.Locale.UK, a)}")
         }.sortedByDescending { it.confidence }
+        // Music starting after a note was tapped ends the swap: pressing play is the newer wish
+        // (12 Dec 2026, Mechack: Spotify playing, the widget still on the weather he'd tapped to)
+        if (playing && swapBeforePlay(c, id)) Prefs.of(c).edit().remove("momento_swap_$id").apply()
         // A note tapped in the last 30 minutes: its face, until then
         swap(c, id, now)?.let { key ->
             val k = Moments.of(key)
             return Reading(moments, moments.firstOrNull { it.kind == k }, FACE[k] ?: REST, false, swapped = true)
         }
         val held = Prefs.of(c).getString("momento_held_$id", null)?.let { Moments.of(it) }
-        val offered = Rules.pick(moments, KINDS, held)
+        // Music playing takes the face from anything but leaving soon, which is time it can't give back;
+        // the music then waits in a note. Otherwise Senso's pick, held against flicker.
+        val listening = moments.firstOrNull { it.kind == Moments.LISTENING }
+        val picked = Rules.pick(moments, KINDS, held)
+        val offered = if (playing && listening != null && picked?.kind != Moments.LEAVING_SOON) listening else picked
         if (offered?.kind != held) Prefs.of(c).edit().putString("momento_held_$id", offered?.kind?.id).apply()
         if (offered != null) return Reading(moments, offered, FACE.getValue(offered.kind), false)
         // Nothing sure enough: the month, or the face learned for this slot
@@ -189,14 +202,22 @@ object Momento {
     private const val SWAP_MS = 30 * 60_000L
 
     /** The note key widget [id] was swapped to, while the swap lasts. */
+    // Stored as "key@until" or "key@until@p", p = 1 if music was playing when the note was tapped
     fun swap(c: Context, id: Int, now: Long = System.currentTimeMillis()): String? {
         val v = Prefs.of(c).getString("momento_swap_$id", null) ?: return null
-        val key = v.substringBefore("@"); val until = v.substringAfter("@").toLongOrNull() ?: 0L
+        val parts = v.split("@")
+        val key = parts[0]; val until = parts.getOrNull(1)?.toLongOrNull() ?: 0L
         return key.takeIf { now < until }
     }
 
     fun swapEnds(c: Context, id: Int): Long? =
-        Prefs.of(c).getString("momento_swap_$id", null)?.substringAfter("@")?.toLongOrNull()?.takeIf { it > System.currentTimeMillis() }
+        Prefs.of(c).getString("momento_swap_$id", null)?.split("@")?.getOrNull(1)?.toLongOrNull()?.takeIf { it > System.currentTimeMillis() }
+
+    /** A swap made while nothing was playing (or to the music itself, which playing only confirms). */
+    private fun swapBeforePlay(c: Context, id: Int): Boolean {
+        val parts = Prefs.of(c).getString("momento_swap_$id", null)?.split("@") ?: return false
+        return parts[0] != Moments.LISTENING.id && parts.getOrNull(2) != "1"
+    }
 
     /** What brought the face widget [id] shows now: a moment's id, or rest. */
     private fun shown(c: Context, id: Int): String {
@@ -214,7 +235,8 @@ object Momento {
     fun noteTapped(c: Context, id: Int, key: String) {
         val now = System.currentTimeMillis()
         MomentoLearn.swapped(c, shown(c, id), key, now)
-        Prefs.of(c).edit().putString("momento_swap_$id", "$key@${now + SWAP_MS}").apply()
+        val wasPlaying = runCatching { Media.now(c)?.playing == true }.getOrDefault(false)
+        Prefs.of(c).edit().putString("momento_swap_$id", "$key@${now + SWAP_MS}@${if (wasPlaying) 1 else 0}").apply()
         Widgets.render(c, id)
         runCatching { Clockwork.arm(c) }
     }
