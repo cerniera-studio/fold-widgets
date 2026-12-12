@@ -85,6 +85,13 @@ object MomentoLearn {
         if (shown == REST) add(c, slot(now), "$REST>$wanted", 1.0, 0.0, now)
     }
 
+    /** Takes back a note tap that wasn't a choice (one landing during a resize, 12 Dec 2026). */
+    fun unswapped(c: Context, shown: String, wanted: String, at: Long) {
+        add(c, slot(at), wanted, -2.0, 0.0, at)
+        add(c, slot(at), shown, 0.0, -1.0, at)
+        if (shown == REST) add(c, slot(at), "$REST>$wanted", -1.0, 0.0, at)
+    }
+
     /** How much learning moves [target]'s confidence now: up to ±[MAX], nothing without evidence. */
     fun adjust(c: Context, target: String, now: Long = System.currentTimeMillis()): Float {
         val t = tally(load(c), slot(now), target, now)

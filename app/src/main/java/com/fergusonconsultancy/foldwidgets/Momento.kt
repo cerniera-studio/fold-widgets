@@ -326,12 +326,32 @@ object Momento {
         MomentoLearn.engaged(c, shown(c, id))
     }
 
+    // Resizing (12 Dec 2026, Mechack's recording): Smart Launcher's resize handles sit over the notes,
+    // and a drag's release could land as a tap on one, swapping music for the agenda and back. A note
+    // tap within a few seconds of a resize, either side, is not a choice: it's dropped, and unlearned.
+    private const val RESIZE_GUARD = 4_000L
+
+    fun resized(c: Context, id: Int) {
+        val now = System.currentTimeMillis()
+        Prefs.of(c).edit().putLong("momento_resized_$id", now).apply()
+        val v = Prefs.of(c).getString("momento_swap_$id", null) ?: return
+        val parts = v.split("@")
+        val made = (parts.getOrNull(1)?.toLongOrNull() ?: return) - SWAP_MS
+        if (now - made in 0..RESIZE_GUARD) {
+            parts.getOrNull(3)?.let { shown -> MomentoLearn.unswapped(c, shown, parts[0], made) }
+            Prefs.of(c).edit().remove("momento_swap_$id").apply()
+        }
+    }
+
     /** A tap on a note: not this, that. Swaps to the note's face for 30 minutes, and learns. */
     fun noteTapped(c: Context, id: Int, key: String) {
         val now = System.currentTimeMillis()
-        MomentoLearn.swapped(c, shown(c, id), key, now)
+        if (now - Prefs.of(c).getLong("momento_resized_$id", 0L) < RESIZE_GUARD) return
+        val was = shown(c, id)
+        MomentoLearn.swapped(c, was, key, now)
         val wasPlaying = runCatching { Media.now(c)?.playing == true }.getOrDefault(false)
-        Prefs.of(c).edit().putString("momento_swap_$id", "$key@${now + SWAP_MS}@${if (wasPlaying) 1 else 0}").apply()
+        // key@until@playing@shown: what was showing is kept so a tap dropped by a resize can be unlearned
+        Prefs.of(c).edit().putString("momento_swap_$id", "$key@${now + SWAP_MS}@${if (wasPlaying) 1 else 0}@$was").apply()
         Widgets.render(c, id)
         runCatching { Clockwork.arm(c) }
     }
@@ -502,47 +522,57 @@ object Momento {
     object Painter : com.fergusonconsultancy.foldwidgets.Painter {
         private const val ROW = 20f
         private const val INSET = 14f   // the family's one inset (Kit Grammar)
-        private const val STRIP = 30f
+        private const val STRIP = 34f
 
-        /** The next twelve hours along the foot, from [top] down: hours, line, ticks, beads, sunset. */
-        private fun drawStrip(c: Context, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, st: Strip, top: Float) {
-            val x0 = INSET + 4f; val x1 = s.w - INSET - 4f
-            val y = top + 12f
+        /**
+         * The next twelve hours along the foot, from [top] down, at scale [k]: the hours above the line,
+         * the line with a fine mark every three hours, events as ticks through it, rain as slanting
+         * streaks below, sunset a half sun on it, and now a point of light; the rest is margin, clear
+         * of the corner's curve.
+         */
+        private fun drawStrip(c: Context, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, st: Strip, top: Float, k: Float) {
+            val x0 = INSET + 4f * k; val x1 = s.w - INSET - 4f * k
+            val labelBase = top + 9f * k
+            val y = top + 16f * k
             fun x(t: Long) = x0 + (x1 - x0) * ((t - st.from).toFloat() / (st.to - st.from).toFloat()).coerceIn(0f, 1f)
             val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeCap = android.graphics.Paint.Cap.ROUND }
-            // The line itself, a hair
-            p.color = s.faint(s.w / 2f, y); p.strokeWidth = s.hairline
+            // The line: a quarter of the ink, enough to read on every finish without competing with the face
+            p.color = (s.ink(s.w / 2f, y) and 0x00FFFFFF) or 0x44000000; p.strokeWidth = maxOf(s.hairline, 0.9f * k)
             canvas.drawLine(x0, y, x1, y, p)
-            // Rain: a run of fine beads just under the line, one every 3 dp across each wet hour
-            p.style = android.graphics.Paint.Style.FILL
-            st.rain.forEach { h ->
-                var bx = x(h); val end = x(h + 3_600_000L)
-                p.color = s.muted(bx, y + 5f)
-                while (bx <= end) { canvas.drawCircle(bx, y + 5f, 0.8f, p); bx += 3f }
-            }
-            // Sunset: a half sun sitting on the line
-            st.sunset?.let { t ->
-                val sx = x(t); p.color = s.accent(sx, y)
-                canvas.drawArc(android.graphics.RectF(sx - 3.5f, y - 3.5f, sx + 3.5f, y + 3.5f), 180f, 180f, true, p)
-            }
-            // Events: a tick each, the next one taller and in the finish's light
-            st.events.sortedBy { it }.forEachIndexed { i, t ->
-                val ex = x(t); val next = i == 0
-                p.color = if (next) s.accent(ex, y) else s.ink(ex, y); p.strokeWidth = if (next) 1.6f else 1.1f
-                canvas.drawLine(ex, y - (if (next) 6f else 4f), ex, y + (if (next) 3f else 2f), p)
-            }
-            // Now: a point of light at the start
-            p.color = s.accent(x0, y); canvas.drawCircle(x0, y, 2.2f, p)
-            // The hours, every three, small and quiet beneath
-            val tp = c.meta(s.muted(s.w / 2f, y + 14f)).apply { textSize *= 0.78f; textAlign = android.graphics.Paint.Align.CENTER }
+            // The hours, every three: a fine mark on the line and the hour above it
+            val tp = c.meta(s.muted(s.w / 2f, labelBase), k).apply { textSize *= 0.8f; textAlign = android.graphics.Paint.Align.CENTER }
             val zone = java.time.ZoneId.systemDefault()
             var t = java.time.Instant.ofEpochMilli(st.from).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
             while (t.hour % 3 != 0) t = t.plusHours(1)
-            while (t.toInstant().toEpochMilli() < st.to - 20 * 60_000L) {
+            while (t.toInstant().toEpochMilli() <= st.to) {
                 val hx = x(t.toInstant().toEpochMilli())
-                if (hx - x0 > 14f) canvas.drawText("%02d".format(t.hour), hx, y + 14f, tp)
+                if (hx - x0 > 12f * k && x1 - hx > 8f * k) {
+                    canvas.drawLine(hx, y - 2.5f * k, hx, y, p)
+                    canvas.drawText("%02d".format(t.hour), hx, labelBase, tp)
+                }
                 t = t.plusHours(3)
             }
+            // Rain: fine streaks slanting down from just under the line, across each wet hour
+            p.strokeWidth = 0.9f * k
+            st.rain.forEach { h ->
+                var bx = x(h) + 1.5f * k; val end = x(h + 3_600_000L)
+                p.color = s.muted(bx, y + 5f * k)
+                while (bx <= end) { canvas.drawLine(bx, y + 3f * k, bx - 1.4f * k, y + 7.5f * k, p); bx += 3.5f * k }
+            }
+            // Sunset: a half sun resting on the line
+            st.sunset?.let { st0 ->
+                val sx = x(st0); p.color = s.accent(sx, y); p.style = android.graphics.Paint.Style.FILL
+                canvas.drawArc(android.graphics.RectF(sx - 4f * k, y - 4f * k, sx + 4f * k, y + 4f * k), 180f, 180f, true, p)
+                p.style = android.graphics.Paint.Style.STROKE
+            }
+            // Events: a tick through the line, the next one taller and in the finish's light
+            st.events.sortedBy { it }.forEachIndexed { i, e ->
+                val ex = x(e); val next = i == 0
+                p.color = if (next) s.accent(ex, y) else s.ink(ex, y); p.strokeWidth = (if (next) 1.8f else 1.2f) * k
+                canvas.drawLine(ex, y - (if (next) 7f else 4.5f) * k, ex, y + (if (next) 3.5f else 2f) * k, p)
+            }
+            // Now: a point of light where the line begins
+            p.style = android.graphics.Paint.Style.FILL; p.color = s.accent(x0, y); canvas.drawCircle(x0, y, 2.6f * k, p)
         }
 
         override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface): Scene {
@@ -557,7 +587,9 @@ object Momento {
             }
             // The main screen's roomy Momento adds the day strip along its foot (not in quiet hours: they stay still)
             val strip = if (roomy(s) && !r.pinned && !r.quiet) strip(c, id) else null
-            val stripH = if (strip != null) STRIP else 0f
+            // The strip grows with the widget, as the face does (12 Dec 2026: at a fixed 30 dp it was lost on a large Momento)
+            val k = (s.w / 300f).coerceIn(1f, 1.8f)
+            val stripH = if (strip != null) STRIP * k else 0f
             if (notes.isEmpty() && strip == null) return Widgets.paintFace(c, id, r.face, canvas, s)
             // Side by side when both fit half the width, otherwise one under the other
             val p = c.meta(0)
@@ -576,7 +608,7 @@ object Momento {
                 color = s.faint(s.w / 2f, top); strokeWidth = s.hairline
             }
             canvas.drawLine(INSET, top + 2f, s.w - INSET, top + 2f, line)
-            strip?.let { drawStrip(c, canvas, s, it, s.h - STRIP) }
+            strip?.let { drawStrip(c, canvas, s, it, s.h - stripH, k) }
             val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             val hits = mutableListOf<Hit>()
             notes.forEachIndexed { i, (key, n) ->
