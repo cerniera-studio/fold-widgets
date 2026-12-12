@@ -591,36 +591,6 @@ class ConfigureActivity : Activity() {
                     "\nTap a note to switch to it for half an hour; Nodo's and Dorso's open their app.",
                     toggle(Momento.notesOn(me, id), "Notes") { on -> Momento.setNotes(me, id, on); Widgets.later { Widgets.render(me, id) } }))
             })
-            // Riga (12 Dec 2026): a test of one line written by Gemini Nano on the phone; the widget doesn't use it yet
-            if (!r.pinned) column.addView(card().apply {
-                val status = label("Looking for Gemini Nano…", 13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(6)) }
-                val out = label("", 15f, Palette.IVORY).apply { setPadding(px(4), 0, px(4), px(6)); visibility = View.GONE }
-                val action = label("", 14f, Palette.CHAMPAGNE, 500).apply { visibility = View.GONE }
-                addView(row("Written line · test", "One line for the moment, written on this phone by Gemini Nano from the facts above, and checked so it can't add a time, number or name of its own. Nothing leaves the phone, and the widget doesn't use it yet.", action))
-                addView(status); addView(out)
-                fun tryIt() {
-                    status.text = "Writing…"; out.visibility = View.GONE
-                    val facts = Riga.facts(me, id)
-                    Riga.write(facts) { res ->
-                        out.visibility = View.VISIBLE
-                        when {
-                            res.error != null -> { out.text = "It couldn't write: ${res.error}"; status.text = "Took ${res.ms} ms." }
-                            res.failed.isEmpty() -> { out.text = res.line; status.text = "Took ${res.ms} ms · every time, number and name came from the facts." }
-                            else -> { out.text = res.line; status.text = "Took ${res.ms} ms · failed the check (${res.failed.joinToString(", ")} not in the facts), so the notes would stand instead." }
-                        }
-                    }
-                }
-                Riga.state { st ->
-                    status.text = st.words
-                    when {
-                        st.ready -> { action.text = "Try it"; action.visibility = View.VISIBLE; action.setOnClickListener { tryIt() } }
-                        st.downloadable -> { action.text = "Download"; action.visibility = View.VISIBLE
-                            action.setOnClickListener { action.visibility = View.GONE
-                                Riga.download({ p -> status.text = p }) { Riga.state { s2 -> status.text = s2.words
-                                    if (s2.ready) { action.text = "Try it"; action.visibility = View.VISIBLE; action.setOnClickListener { tryIt() } } } } } }
-                    }
-                }
-            })
             // Learning (22 Nov 2026): what taps have taught it, and a reset
             if (!r.pinned) column.addView(card().apply {
                 val learned = MomentoLearn.summary(me, { Momento.label(it) })

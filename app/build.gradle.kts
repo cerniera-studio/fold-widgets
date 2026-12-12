@@ -57,7 +57,4 @@ android {
 
 dependencies {
     implementation(project(":kit"))
-    // Riga (12 Dec 2026): Gemini Nano on the phone, through AICore, for the written line's test
-    implementation("com.google.mlkit:genai-prompt:1.0.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
