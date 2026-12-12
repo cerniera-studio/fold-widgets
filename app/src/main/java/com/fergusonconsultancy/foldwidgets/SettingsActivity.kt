@@ -551,6 +551,7 @@ class ConfigureActivity : Activity() {
             column.addView(eyebrow("Now"))
             val why = when {
                 r.pinned -> "Pinned to ${r.face.name.lowercase()}."
+                r.quiet -> "Agenda: quiet hours, held still until ${"%02d:00".format(Momento.quietHours(me)?.second ?: 7)}. Music you play still takes the face, and Sveglia's alarm ends them early."
                 r.swapped -> "${r.face.name.lowercase().replaceFirstChar { it.uppercase() }}: you tapped its note. Back to the moment at " +
                     java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(Momento.swapEnds(me, id) ?: System.currentTimeMillis())) + "."
                 r.offered?.kind == com.cerniera.kit.Kind.LISTENING && Media.now(me)?.playing == true ->
@@ -562,10 +563,22 @@ class ConfigureActivity : Activity() {
             }
             column.addView(label(why, 15f, Palette.IVORY).apply { setPadding(px(4), 0, px(4), px(8)) })
             if (!r.pinned) column.addView(card().apply {
+                // Each moment, what it sees now, and its switch (12 Dec 2026): off, it never takes the face or writes a note, on any Momento
                 Momento.KINDS.forEach { k ->
                     val m = r.moments.firstOrNull { it.kind == k }
-                    addView(row(k.label, m?.reasons?.joinToString("\n") ?: "Not now", label(m?.let { "${it.percent}%" } ?: "–", 14f, Palette.CHAMPAGNE, 500)))
+                    val on = Momento.allowed(me, k)
+                    addView(row(k.label, if (!on) "Off: never takes the face or writes a note" else m?.let { "${it.percent}% · " + it.reasons.joinToString("\n") } ?: "Not now",
+                        toggle(on, k.label) { v -> Momento.allow(me, k, v); Widgets.later { Widgets.renderAll(me, Kind.MOMENTO) }; recreate() }))
                 }
+            })
+            // Quiet hours (12 Dec 2026): for every Momento
+            if (!r.pinned) column.addView(card().apply {
+                val q = Momento.quietHours(me)
+                addView(row("Quiet hours", "Overnight it holds the agenda still and writes no notes but a late knot. Music you play still takes the face; Sveglia's alarm ends them early.",
+                    toggle(q != null, "Quiet hours") { on -> Momento.setQuietHours(me, if (on) (q ?: Momento.QUIET[1]) else null); Widgets.later { Widgets.renderAll(me, Kind.MOMENTO) }; recreate() }))
+                if (q != null) addView(segments(Momento.QUIET.map { (a, b) -> "%02d–%02d".format(a, b) }, Momento.QUIET.indexOf(q).coerceAtLeast(0)) { i ->
+                    Momento.setQuietHours(me, Momento.QUIET[i]); Widgets.later { Widgets.renderAll(me, Kind.MOMENTO) }
+                })
             })
             // Composed faces (21 Nov 2026): up to two notes along the foot
             if (!r.pinned) column.addView(card().apply {
