@@ -131,7 +131,37 @@ object Momento {
     /** [swapped]: showing a note's face after a tap on it. [learned]: the rest face came from learning. */
     /** [leave]: the music kept the face though it's nearly time to go; this is the leave-by line it carries. */
     class Reading(val moments: List<Moment>, val offered: Moment?, val face: Kind, val pinned: Boolean,
-                  val swapped: Boolean = false, val learned: Boolean = false, val leave: String? = null)
+                  val swapped: Boolean = false, val learned: Boolean = false, val leave: String? = null,
+                  val quiet: Boolean = false)
+
+    // ---- Quiet hours, and moments switched off (12 Dec 2026) -----------------------------------
+    //
+    // Quiet hours: a window in which Momento holds the agenda still (tomorrow's first things) and
+    // writes no notes but a late knot. Music you play still takes the face, and Sveglia's morning
+    // ends them early. Moments can be switched off one by one; both apply to every Momento.
+
+    /** The windows Settings offers, as start and end hours. */
+    val QUIET = listOf(22 to 7, 23 to 7, 0 to 7, 23 to 8)
+
+    fun quietHours(c: Context): Pair<Int, Int>? = Prefs.of(c).getString("momento_quiet", null)
+        ?.split("-")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+    fun setQuietHours(c: Context, w: Pair<Int, Int>?) =
+        Prefs.of(c).edit().apply { if (w == null) remove("momento_quiet") else putString("momento_quiet", "${w.first}-${w.second}") }.apply()
+
+    private fun hourOf(now: Long) = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
+    fun isQuiet(c: Context, now: Long): Boolean {
+        val (from, to) = quietHours(c) ?: return false
+        val h = hourOf(now)
+        return if (from <= to) h in from until to else h >= from || h < to
+    }
+
+    /** Moments switched off in Settings (by id). */
+    fun allowed(c: Context, k: Moments) = k.id !in Prefs.of(c).getStringSet("momento_off", emptySet())!!
+    fun allow(c: Context, k: Moments, on: Boolean) {
+        val off = Prefs.of(c).getStringSet("momento_off", emptySet())!!.toMutableSet()
+        if (on) off.remove(k.id) else off.add(k.id)
+        Prefs.of(c).edit().putStringSet("momento_off", off).apply()
+    }
 
     // ---- Waking, from Sveglia (12 Dec 2026) ---------------------------------------------------
     //
@@ -183,7 +213,7 @@ object Momento {
         val playing = sig.playing?.playing == true
         // Senso's moments, each moved by what Momento has learned for this slot of the week. Music
         // that is actually playing is never held back by learning (12 Dec 2026): it takes the face.
-        val moments = (Rules.read(sig, now).filter { it.kind in KINDS && it.kind != Moments.WAKING } + listOfNotNull(waking(c, now))).map { m ->
+        val moments = (Rules.read(sig, now).filter { it.kind in KINDS && it.kind != Moments.WAKING } + listOfNotNull(waking(c, now))).filter { allowed(c, it.kind) }.map { m ->
             val learnt = MomentoLearn.adjust(c, m.kind.id, now)
             val a = if (m.kind == Moments.LISTENING && playing) learnt.coerceAtLeast(0f) else learnt
             if (a == 0f) m else m.copy(confidence = (m.confidence + a).coerceIn(0f, 1f),
@@ -192,6 +222,9 @@ object Momento {
         // Music starting after a note was tapped ends the swap: pressing play is the newer wish
         // (12 Dec 2026, Mechack: Spotify playing, the widget still on the weather he'd tapped to)
         if (playing && swapBeforePlay(c, id)) Prefs.of(c).edit().remove("momento_swap_$id").apply()
+        // Quiet hours: the agenda, held still, unless music is playing or Sveglia's morning has begun
+        if (isQuiet(c, now) && !(playing && moments.any { it.kind == Moments.LISTENING }) && moments.none { it.kind == Moments.WAKING })
+            return Reading(moments, null, Kind.AGENDA, false, quiet = true)
         // A note tapped in the last 30 minutes: its face, until then
         swap(c, id, now)?.let { key ->
             val k = Moments.of(key)
@@ -232,6 +265,15 @@ object Momento {
         rain(c, now)?.let { r -> times += r.startsAt - 2 * 3_600_000L; times += r.startsAt - 3_600_000L; times += r.startsAt + 15 * 60_000L }
         // A paused track keeps the music face for Rules.PAUSE_GRACE, then gives way
         playing(c, now)?.takeIf { !it.playing }?.let { p -> times += p.since + Rules.PAUSE_GRACE + 1_000L }
+        // Quiet hours beginning and ending, on the hour
+        quietHours(c)?.let { (from, to) ->
+            listOf(from, to).forEach { h ->
+                val z = java.time.ZoneId.systemDefault()
+                var t = java.time.Instant.ofEpochMilli(now).atZone(z).withHour(h % 24).withMinute(0).withSecond(0).withNano(0)
+                if (t.toInstant().toEpochMilli() <= now) t = t.plusDays(1)
+                times += t.toInstant().toEpochMilli()
+            }
+        }
         // The morning after Sveglia's alarm runs out; music hands over to the agenda before leave-by
         wokeAt(c)?.let { times += it + WAKE_MS + 1_000L }
         ids.forEach { id -> event(c, id, now)?.let { e -> times += e.start - 30 * 60_000L - HAND_OVER } }
@@ -368,6 +410,9 @@ object Momento {
     fun candidates(c: Context, id: Int, r: Reading, now: Long = System.currentTimeMillis()): List<Pair<String, String>> {
         if (id < 0) sample?.let { l -> return l.mapIndexed { i, t -> (if (i == 0) "leaving_soon" else "sunset") to t } }
         if (r.pinned || !notesOn(c, id)) return emptyList()
+        // Quiet hours: only a late knot, which is waiting on you
+        if (r.quiet) return knot(c)?.takeIf { it.late }?.let { k ->
+            listOf(NODO_NOTE to ((if (k.lateCount > 1) "${k.lateCount} late knots · " else "Late · ") + k.text)) } ?: emptyList()
         val s = signals(c, id, now)
         val zone = java.time.ZoneId.systemDefault()
         fun hm(t: Long) = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(t).atZone(zone))
@@ -420,26 +465,106 @@ object Momento {
         return out.entries.filter { e -> Moments.of(e.key)?.let { FACE[it] } != r.face }.map { it.key to it.value }
     }
 
+    // ---- The day strip (12 Dec 2026) ------------------------------------------------------------
+    //
+    // On a Momento with room to spare (the main screen's), a line along the very foot: the next twelve
+    // hours, now at the left. Today's events are ticks (the next one in the finish's light and taller),
+    // rain of 40% or more is a run of beads under the line, sunset a small half sun, the hours every
+    // three. The cover's narrower Momento stays lean: the face and one note.
+
+    class Strip(val from: Long, val to: Long, val events: List<Long>, val rain: List<Long>, val sunset: Long?)
+
+    fun strip(c: Context, id: Int, now: Long = System.currentTimeMillis()): Strip {
+        val to = now + 12 * 3_600_000L
+        val events = runCatching { Agenda.ahead(c, id).filter { !it.allDay && it.begin in now..to }.map { it.begin } }.getOrDefault(emptyList())
+        val rain = runCatching {
+            val fc = Weather.forecast(c)?.takeIf { now - it.fetched < 6 * 3_600_000L } ?: return@runCatching emptyList<Long>()
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            val thisHour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            fc.hours.take(13).mapIndexedNotNull { i, h ->
+                if ((h.rain ?: 0) < 40) return@mapIndexedNotNull null
+                val ahead = Math.floorMod(h.hour - thisHour, 24).let { if (i > 0 && it == 0) 24 else it }
+                java.util.Calendar.getInstance().apply {
+                    timeInMillis = now; set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                    add(java.util.Calendar.HOUR_OF_DAY, ahead)
+                }.timeInMillis
+            }
+        }.getOrDefault(emptyList())
+        val zone = java.time.ZoneId.systemDefault()
+        val set = runCatching { com.cerniera.kit.Sky.day(sky(c), java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), zone).sunset?.toEpochMilli() }
+            .getOrNull()?.takeIf { it in now..to }
+        return Strip(now, to, events, rain, set)
+    }
+
+    /** Room enough for the fuller face: the main screen's Momento, wide and tall. */
+    fun roomy(s: com.cerniera.kit.Surface) = s.w >= 300f && s.h >= 230f
+
     object Painter : com.fergusonconsultancy.foldwidgets.Painter {
         private const val ROW = 20f
         private const val INSET = 14f   // the family's one inset (Kit Grammar)
+        private const val STRIP = 30f
+
+        /** The next twelve hours along the foot, from [top] down: hours, line, ticks, beads, sunset. */
+        private fun drawStrip(c: Context, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, st: Strip, top: Float) {
+            val x0 = INSET + 4f; val x1 = s.w - INSET - 4f
+            val y = top + 12f
+            fun x(t: Long) = x0 + (x1 - x0) * ((t - st.from).toFloat() / (st.to - st.from).toFloat()).coerceIn(0f, 1f)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeCap = android.graphics.Paint.Cap.ROUND }
+            // The line itself, a hair
+            p.color = s.faint(s.w / 2f, y); p.strokeWidth = s.hairline
+            canvas.drawLine(x0, y, x1, y, p)
+            // Rain: a run of fine beads just under the line, one every 3 dp across each wet hour
+            p.style = android.graphics.Paint.Style.FILL
+            st.rain.forEach { h ->
+                var bx = x(h); val end = x(h + 3_600_000L)
+                p.color = s.muted(bx, y + 5f)
+                while (bx <= end) { canvas.drawCircle(bx, y + 5f, 0.8f, p); bx += 3f }
+            }
+            // Sunset: a half sun sitting on the line
+            st.sunset?.let { t ->
+                val sx = x(t); p.color = s.accent(sx, y)
+                canvas.drawArc(android.graphics.RectF(sx - 3.5f, y - 3.5f, sx + 3.5f, y + 3.5f), 180f, 180f, true, p)
+            }
+            // Events: a tick each, the next one taller and in the finish's light
+            st.events.sortedBy { it }.forEachIndexed { i, t ->
+                val ex = x(t); val next = i == 0
+                p.color = if (next) s.accent(ex, y) else s.ink(ex, y); p.strokeWidth = if (next) 1.6f else 1.1f
+                canvas.drawLine(ex, y - (if (next) 6f else 4f), ex, y + (if (next) 3f else 2f), p)
+            }
+            // Now: a point of light at the start
+            p.color = s.accent(x0, y); canvas.drawCircle(x0, y, 2.2f, p)
+            // The hours, every three, small and quiet beneath
+            val tp = c.meta(s.muted(s.w / 2f, y + 14f)).apply { textSize *= 0.78f; textAlign = android.graphics.Paint.Align.CENTER }
+            val zone = java.time.ZoneId.systemDefault()
+            var t = java.time.Instant.ofEpochMilli(st.from).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
+            while (t.hour % 3 != 0) t = t.plusHours(1)
+            while (t.toInstant().toEpochMilli() < st.to - 20 * 60_000L) {
+                val hx = x(t.toInstant().toEpochMilli())
+                if (hx - x0 > 14f) canvas.drawText("%02d".format(t.hour), hx, y + 14f, tp)
+                t = t.plusHours(3)
+            }
+        }
 
         override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface): Scene {
             val r = read(c, id)
             // Two notes from 190 dp tall; one, on a single line, from 150 dp (21 Nov 2026: Mechack's
             // usual Momento is about 165 dp tall); below that the face stays whole
+            // The cover's narrower Momento stays lean (12 Dec 2026): the face, and one note at most
             val notes = when {
                 s.w < 150f || s.h < 150f -> emptyList()
-                s.h < 190f -> notes(c, id, r).take(1)
+                s.h < 190f || s.w < 300f -> notes(c, id, r).take(1)
                 else -> notes(c, id, r)
             }
-            if (notes.isEmpty()) return Widgets.paintFace(c, id, r.face, canvas, s)
+            // The main screen's roomy Momento adds the day strip along its foot (not in quiet hours: they stay still)
+            val strip = if (roomy(s) && !r.pinned && !r.quiet) strip(c, id) else null
+            val stripH = if (strip != null) STRIP else 0f
+            if (notes.isEmpty() && strip == null) return Widgets.paintFace(c, id, r.face, canvas, s)
             // Side by side when both fit half the width, otherwise one under the other
             val p = c.meta(0)
             val half = (s.w - INSET * 2 - 16f) / 2f
             val sideBySide = notes.size == 1 || notes.all { p.measureText(it.second) + 10f <= half }
-            val rows = if (sideBySide) 1 else notes.size
-            val band = rows * ROW + 16f
+            val rows = if (notes.isEmpty()) 0 else if (sideBySide) 1 else notes.size
+            val band = (if (rows > 0) rows * ROW + 16f else 8f) + stripH
             // The face, in the room above the notes
             val above = com.cerniera.kit.Surface(s.finish, s.ground, s.w, s.h - band, s.radius, s.hairline)
             canvas.save(); canvas.clipRect(0f, 0f, s.w, s.h - band)
@@ -451,6 +576,7 @@ object Momento {
                 color = s.faint(s.w / 2f, top); strokeWidth = s.hairline
             }
             canvas.drawLine(INSET, top + 2f, s.w - INSET, top + 2f, line)
+            strip?.let { drawStrip(c, canvas, s, it, s.h - STRIP) }
             val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             val hits = mutableListOf<Hit>()
             notes.forEachIndexed { i, (key, n) ->
