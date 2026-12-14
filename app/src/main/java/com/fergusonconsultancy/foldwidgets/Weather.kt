@@ -44,6 +44,15 @@ object Weather {
 
     fun place(c: Context): Place? {
         if (Sample.on) return Sample.place()
+        // Unisono: with Cielo on the phone, its home place is the widget's (and Momento's)
+        if (Unisono.on(c)) Unisono.place(c)?.let { return it }
+        val p = Prefs.of(c)
+        val name = p.getString("place_name", null) ?: return null
+        return Place(name, p.getFloat("place_lat", 0f).toDouble(), p.getFloat("place_lon", 0f).toDouble())
+    }
+
+    /** The place chosen in this app's settings: used only when Cielo isn't there to share its own. */
+    private fun ownPlace(c: Context): Place? {
         val p = Prefs.of(c)
         val name = p.getString("place_name", null) ?: return null
         return Place(name, p.getFloat("place_lat", 0f).toDouble(), p.getFloat("place_lon", 0f).toDouble())
@@ -53,7 +62,15 @@ object Weather {
         .putString("place_name", place.name).putFloat("place_lat", place.lat.toFloat()).putFloat("place_lon", place.lon.toFloat())
         .remove("forecast").apply()
 
-    fun forecast(c: Context): Forecast? = if (Sample.on) Sample.forecast() else runCatching { parse(JSONObject(Prefs.of(c).getString("forecast", null)!!)) }.getOrNull()
+    fun forecast(c: Context): Forecast? = when {
+        Sample.on -> Sample.forecast()
+        // Unisono: Cielo's own forecast for that place, the same numbers Cielo shows
+        Unisono.on(c) -> runCatching { parse(JSONObject(Unisono.forecastJson(c)!!)) }.getOrNull()
+        else -> runCatching { parse(JSONObject(Prefs.of(c).getString("forecast", null)!!)) }.getOrNull()
+    }
+
+    /** Throws if [j] doesn't read back as a forecast the widget can draw. */
+    fun parseChecked(j: JSONObject) { parse(j) }
 
     /**
      * Fetches and keeps the forecast. Network work: never on the main thread. Asks for everything
@@ -61,7 +78,9 @@ object Weather {
      * always worked, so the weather is never lost for want of a detail.
      */
     fun refresh(c: Context) {
-        val place = place(c) ?: return
+        // Unisono: Cielo fetches (if its copy is over half an hour old) and the widget reads that
+        if (Unisono.sync(c, fresh = true)) return
+        val place = ownPlace(c) ?: return
         val base = "https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&timezone=auto"
         val full = base +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m," +
@@ -114,7 +133,7 @@ object Weather {
         } finally { conn.disconnect() }
     }
 
-    private fun parse(j: JSONObject): Forecast {
+    internal fun parse(j: JSONObject): Forecast {
         val cur = j.getJSONObject("current")
         val daily = j.getJSONObject("daily")
         val hourly = j.getJSONObject("hourly")
@@ -133,7 +152,11 @@ object Weather {
         val dTimes = daily.optJSONArray("time")
         val dCode = daily.optJSONArray("weather_code")
         val dRain = daily.optJSONArray("precipitation_probability_max")
-        val days = if (dTimes == null || dCode == null) emptyList() else (0 until dTimes.length()).map { i ->
+        // Cielo's forecast (Unisono) starts with yesterday, for its Ieri curve: today is the first
+        // day on or after the place's own date. The widget's own fetch starts at today (dk 0)
+        val today = cur.getString("time").take(10)
+        val dk = dTimes?.let { t -> (0 until t.length()).firstOrNull { t.getString(it) >= today } } ?: 0
+        val days = if (dTimes == null || dCode == null) emptyList() else (dk until dTimes.length()).map { i ->
             Day(dTimes.getString(i), dCode.optInt(i), daily.getJSONArray("temperature_2m_max").getDouble(i),
                 daily.getJSONArray("temperature_2m_min").getDouble(i), dRain?.let { if (it.isNull(i)) null else it.optInt(i) })
         }
@@ -145,14 +168,14 @@ object Weather {
         }
         return Forecast(
             cur.getDouble("temperature_2m"), cur.getInt("weather_code"), cur.getInt("is_day") == 1,
-            daily.getJSONArray("temperature_2m_max").getDouble(0), daily.getJSONArray("temperature_2m_min").getDouble(0),
+            daily.getJSONArray("temperature_2m_max").getDouble(dk), daily.getJSONArray("temperature_2m_min").getDouble(dk),
             hours, j.optLong("fetched", 0L), days,
             feels = num(cur, "apparent_temperature"), humidity = num(cur, "relative_humidity_2m")?.toInt(),
             wind = num(cur, "wind_speed_10m"), windDir = num(cur, "wind_direction_10m")?.toInt(),
             pressure = num(cur, "pressure_msl"), uv = num(cur, "uv_index"), visibility = num(cur, "visibility"),
             dew = num(cur, "dew_point_2m"),
-            sunrise = rise?.optString(0)?.takeIf { it.length >= 16 }, sunset = set?.optString(0)?.takeIf { it.length >= 16 },
-            nextSunrise = rise?.optString(1)?.takeIf { it.length >= 16 },
+            sunrise = rise?.optString(dk)?.takeIf { it.length >= 16 }, sunset = set?.optString(dk)?.takeIf { it.length >= 16 },
+            nextSunrise = rise?.optString(dk + 1)?.takeIf { it.length >= 16 },
             aqi = aq?.let { num(it, "european_aqi")?.toInt() }, pollen = pollen,
         )
     }

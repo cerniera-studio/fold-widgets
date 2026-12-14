@@ -119,6 +119,17 @@ class SettingsActivity : Activity() {
         scroller.post { scroller.scrollTo(0, at) }
         Widgets.later { Widgets.renderAll(this) }
         RefreshJob.schedule(this)
+        // Unisono: bring Cielo's place across (the first time, or after it changed in Cielo)
+        if (Weather.installed(this, Weather.CIELO)) {
+            val before = Unisono.place(this)?.let { "${it.name}|${it.lat}|${it.lon}" }
+            Widgets.later {
+                if (Unisono.sync(this, fresh = true)) {
+                    Widgets.renderAll(this, Kind.WEATHER); Widgets.renderAll(this, Kind.MOMENTO)
+                    val after = Unisono.place(this)?.let { "${it.name}|${it.lat}|${it.lon}" }
+                    if (after != before) runOnUiThread { if (!isFinishing && !preview) build() }
+                }
+            }
+        }
         Clockwork.arm(this)
         com.cerniera.kit.Partenza.schedule(this)
     }
@@ -285,6 +296,19 @@ class SettingsActivity : Activity() {
         order.at("Weather", Tier.APP)
         column.addView(eyebrow("Weather"))
         column.addView(card().apply {
+            // Unisono (14 Dec 2026): with Cielo on the phone the widget follows Cielo's place and
+            // forecast, so the place is shown here but chosen in Cielo
+            if (Unisono.on(this@SettingsActivity)) {
+                val cielo = Unisono.place(this@SettingsActivity)
+                val where = if (cielo?.detail == "Your location") "Your location in Cielo" else "Cielo's first place"
+                addView(row(cielo?.name ?: "Cielo", "$where · the same forecast Cielo shows",
+                    button("Open Cielo", primary = false) {
+                        packageManager.getLaunchIntentForPackage(Weather.CIELO)?.let { startActivity(it) }
+                    }))
+                addView(label("To change it, set Your location or reorder your places in Cielo. The widget and Momento follow.",
+                    13f, Palette.MUTED).apply { setPadding(0, px(2), 0, px(10)) })
+                return@apply
+            }
             val place = Weather.place(this@SettingsActivity)
             addView(row(place?.name ?: "No place yet", if (place == null) "Search below, or use where the phone is" else "Weather from Open-Meteo, every half hour",
                 button("Use my location", primary = place == null) { useLocation() }))
