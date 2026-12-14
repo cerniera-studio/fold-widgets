@@ -57,4 +57,7 @@ android {
 
 dependencies {
     implementation(project(":kit"))
+    testImplementation("junit:junit:4.13.2")
+    // Unisono: the forecast parse is tested on the JVM, where Android's org.json is only a stub
+    testImplementation("org.json:json:20240303")
 }
