@@ -70,9 +70,12 @@ object MonthPainter : Painter {
         val todayKey = Agenda.dayKey(today)
         // The spans first, beneath the numbers, so today's disc rests on the line as on a deck
         val monday = Campata.date(Agenda.dayKey(start))
+        // Beneath its own week: in close rows the line rises nearer its numbers, and today's disc stands in it
+        val drop = size * (rh / size * 0.375f).coerceIn(0.72f, 1f)
+        fun crossed(key: Int) = marks.spans.any { key in it.first..it.second }
         for (r in 0 until rows) {
             val week = monday.plusDays(r * 7L)
-            spans(canvas, s, marks.spans, week, p, cw, top + rh * (r + 0.5f) + size, size, todayKey) { col -> week.plusDays(col.toLong()).monthValue == today.get(Calendar.MONTH) + 1 }
+            spans(canvas, s, marks.spans, week, p, cw, top + rh * (r + 0.5f) + drop, size, todayKey) { col -> week.plusDays(col.toLong()).monthValue == today.get(Calendar.MONTH) + 1 }
         }
         for (r in 0 until rows) for (col in 0 until 7) {
             val cx = p + cw * (col + 0.5f)
@@ -91,7 +94,9 @@ object MonthPainter : Painter {
             }
             canvas.drawText(label, cx, cy + capHeight(numP) / 2, numP)
             if (key in busy && key != todayKey && inMonth) {
-                canvas.drawCircle(cx, cy + size * 0.95f, size * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(cx, cy) })
+                // A day of its own inside a span is a bead on the line
+                if (crossed(key)) canvas.drawCircle(cx, spanY(s, cy + drop, size), size * 0.11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(cx, cy) })
+                else canvas.drawCircle(cx, cy + size * 0.95f, size * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(cx, cy) })
             }
             day.add(Calendar.DAY_OF_MONTH, 1)
         }
@@ -130,7 +135,7 @@ object MonthPainter : Painter {
             }
             canvas.drawText(day.get(Calendar.DAY_OF_MONTH).toString(), cx, numY + capHeight(numP) / 2, numP)
             if (key in busy && key != todayKey)
-                canvas.drawCircle(cx, numY + size * 0.95f + 3f * k, size * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(cx, numY) })
+                canvas.drawCircle(cx, (numY + size * 0.95f + 3f * k).let { y -> if (marks.spans.any { key in it.first..it.second }) spanY(s, y, size) else y }, size * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(cx, numY) })
             day.add(Calendar.DAY_OF_MONTH, 1)
         }
     }
@@ -147,6 +152,10 @@ object MonthPainter : Painter {
         canvas.drawText(SimpleDateFormat("EEE", Locale.getDefault()).format(now.time).uppercase(), s.w / 2, top + block, dayP)
     }
 
+    /** The line's thickness, and its centre near [y], on whole pixels. */
+    private fun spanThick(s: Surface, size: Float): Float { val px = 1.1f / s.hairline; return maxOf(1f, Math.round(size * 0.08f * px).toFloat()) / px }
+    private fun spanY(s: Surface, y: Float, size: Float): Float { val px = 1.1f / s.hairline; val t = spanThick(s, size); return Math.round((y - t / 2) * px) / px + t / 2 }
+
     /**
      * One week's stretches of the spans' line, centred on [y]: from the first day's number to the last's,
      * each true end closed with a point the size of a day's dot. Where a span runs on into the next week
@@ -155,8 +164,8 @@ object MonthPainter : Painter {
      */
     private fun spans(canvas: Canvas, s: Surface, spans: List<Pair<Int, Int>>, monday: java.time.LocalDate, p: Float, cw: Float, y: Float, size: Float, todayKey: Int, inMonth: (Int) -> Boolean) {
         val px = 1.1f / s.hairline
-        val thick = maxOf(1f, Math.round(size * 0.08f * px).toFloat()) / px
-        val top = Math.round((y - thick / 2) * px) / px
+        val thick = spanThick(s, size)
+        val top = spanY(s, y, size) - thick / 2
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val today = Campata.date(todayKey)
         fun shade(col: Int) { val a = s.accent(p + cw * (col + 0.5f), y); paint.color = if (inMonth(col)) a else (a and 0x00FFFFFF) or 0x4D000000 }

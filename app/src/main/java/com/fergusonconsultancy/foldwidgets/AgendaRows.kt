@@ -56,7 +56,7 @@ class AgendaRows : RemoteViewsService() {
             val whole = if (faceH > 0f && faceH < full.h) com.cerniera.kit.Surface(full.finish, full.ground, full.w, faceH, full.radius, full.hairline) else full
             val k = if (kk > 0f) kk else Kind.AGENDA.scaleFor(whole.w, whole.h)
             val s = whole.scaled(k)
-            val st = AgendaPainter.rowStyle(c, s, Widgets.detailed(c, id))
+            val st = AgendaPainter.rowStyle(c, s, Widgets.detailed(c, id), rows)
             val lines = r.event?.let { AgendaPainter.setTitle(c, st, it, px / (d * k), AgendaPainter.margin(s)).count } ?: 1
             val hDp = st.height(r.event, r.first, lines) * k
             val bmp = Bitmap.createBitmap(px, Math.round(hDp * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888)

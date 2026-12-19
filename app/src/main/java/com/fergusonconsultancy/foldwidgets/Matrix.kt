@@ -115,14 +115,15 @@ object Matrix {
         val k = scene.listScale
         val all = com.cerniera.kit.Surface(finish, ground, size.width, if (scene.listFaceH > 0f) scene.listFaceH else size.height,
             Prefs.radius(c).toFloat(), 1.1f / d).scaled(k)
-        val st = AgendaPainter.rowStyle(c, all, Widgets.detailed(c, id))
+        val rows = AgendaPainter.rows(c, id)
+        val st = AgendaPainter.rowStyle(c, all, Widgets.detailed(c, id), rows)
         val cv = Canvas(bmp).apply { scale(d, d) }
         val bottom = if (scene.listBottom >= 0f) scene.listBottom else size.height - 6f
         cv.clipRect(0f, scene.listTop, size.width, bottom)
         var y = Math.round(scene.listTop * d) / d
         // As AgendaRows lays them out: each row its own whole number of pixels tall, clipped to itself, so a
         // break in a span's line would show here as it would on the phone
-        for (r in AgendaPainter.rows(c, id)) {
+        for (r in rows) {
             if (y > bottom) break
             val o = r.event
             val lines = o?.let { AgendaPainter.setTitle(c, st, it, size.width / k, AgendaPainter.margin(all)).count } ?: 1
