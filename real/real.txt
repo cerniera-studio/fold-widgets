@@ -1,0 +1,5 @@
+event Leave, day 3 of 10 | 20261217-20261226 under 20261219 | all day
+event Overnight | 20261220-20261221 under 20261220 | Until Mon 6:00 AM
+month span 20261217-20261226
+month day 20261220
+next change 2026-12-20T00:00:05.981
