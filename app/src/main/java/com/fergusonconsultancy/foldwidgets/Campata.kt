@@ -93,19 +93,20 @@ object Campata {
     /**
      * The pieces of line in each of [items]. A span is drawn only if a later row falls inside it: with
      * nothing to lean on it, it keeps its ordinary bar and its words. Where two overlap, the one whose
-     * row comes first runs outside, so no line ever crosses a title. [until]: the last day looked at.
+     * row comes first runs outside, so no line ever crosses a title. With room for only one of [lanes]
+     * (the smallest agenda), the first to begin keeps it. [until]: the last day looked at.
      */
-    fun rails(items: List<Item>, until: Int): List<List<Rail>> {
+    fun rails(items: List<Item>, until: Int, lanes: Int = LANES): List<List<Rail>> {
         val out = List(items.size) { ArrayList<Rail>() }
         class Run(val from: Int, val to: Int, val lane: Int)
         val runs = ArrayList<Run>()
-        for (i in items.indices.reversed()) {
+        for (i in if (lanes == 1) items.indices.toList() else items.indices.reversed()) {
             val last = items[i].spanLast ?: continue
             var to = i
             while (to + 1 < items.size && items[to + 1].day <= last) to++
             if (to == i) continue
-            val lane = (runs.filter { it.from <= to }.maxOfOrNull { it.lane } ?: -1) + 1
-            if (lane >= LANES) continue
+            val lane = (runs.filter { it.from <= to && it.to >= i }.maxOfOrNull { it.lane } ?: -1) + 1
+            if (lane >= lanes) continue
             runs += Run(i, to, lane)
             for (j in i..to) out[j] += Rail(lane, items[i].colour, when {
                 j == i -> Part.START

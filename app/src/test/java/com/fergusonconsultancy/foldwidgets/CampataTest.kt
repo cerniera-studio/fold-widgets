@@ -115,6 +115,11 @@ class CampataTest {
         assertEquals(setOf(2, 3), three[3].map { it.colour }.toSet())
     }
 
+    @Test fun withRoomForOneTheFirstToBeginKeepsIt() {
+        val r = Campata.rails(listOf(Item(1, 9, 1), Item(2, 4, 2), Item(3), Item(10, 12, 3), Item(11)), 14, 1)
+        assertEquals(listOf(listOf(1), listOf(1), listOf(1), listOf(3), listOf(3)), r.map { x -> x.map { it.colour } })
+    }
+
     @Test fun oneAfterAnotherShareTheLane() {
         val r = Campata.rails(listOf(Item(1, 2, 1), Item(2), Item(3, 4, 2), Item(4)), 14)
         assertEquals(listOf(0, 0), listOf(r[0].single().lane, r[2].single().lane))

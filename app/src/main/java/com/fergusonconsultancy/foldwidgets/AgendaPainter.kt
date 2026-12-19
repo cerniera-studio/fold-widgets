@@ -227,9 +227,12 @@ object AgendaPainter : Painter {
         if (events.isEmpty()) {
             val emptyP = c.statement(s.ink(x0 + listW / 2, y + 12f))
             val (statement, note) = Campata.clear(AgendaOptions.days(c, id))
-            canvas.textTop(statement, x0, y + 4f, emptyP)
+            // On two lines where one would run into the margin
+            val lead = emptyP.textSize * 1.2f
+            val said = wrap(statement, emptyP, listW, 2)
+            said.forEachIndexed { i, l -> canvas.textTop(l, x0, y + 4f + i * lead, emptyP) }
             val noteP = c.ink(13f, s.muted(x0 + listW / 2, y + 34f), 450)
-            if (note != null) canvas.textTop(note, x0, y + 4f + emptyP.textSize * 1.3f, noteP)
+            if (note != null) canvas.textTop(note, x0, y + 4f + (said.size - 1) * lead + emptyP.textSize * 1.3f, noteP)
             return Scene(hits)
         }
 
@@ -241,7 +244,7 @@ object AgendaPainter : Painter {
         // for the day headings. A span's words go first as it shrinks; its line stays (Campata)
         val rows = rows(c, id, events, headings = false)
         val px = 1.1f / s.hairline
-        val left = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 7f)
+        val left = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 5f)
         for ((i, r) in rows.withIndex()) {
             val o = r.event ?: continue
             val thisRow = if (o.allDay) 27f else rowH
@@ -296,7 +299,7 @@ object AgendaPainter : Painter {
             if (headings && o.day != last) { list += Triple(o.day, last == -1, null); last = o.day }
             list += Triple(o.day, false, o)
         }
-        val rails = Campata.rails(list.map { (d, _, o) -> Campata.Item(d, o?.takeIf { it.span }?.last, o?.colour ?: 0) }, Agenda.lastDay(c, id))
+        val rails = Campata.rails(list.map { (d, _, o) -> Campata.Item(d, o?.takeIf { it.span }?.last, o?.colour ?: 0) }, Agenda.lastDay(c, id), if (headings) Campata.LANES else 1)
         return list.mapIndexed { i, (d, f, o) -> Row(d, f, o, rails[i]) }
     }
 
