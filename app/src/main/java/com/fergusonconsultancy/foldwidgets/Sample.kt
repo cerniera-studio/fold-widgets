@@ -44,6 +44,10 @@ object Sample {
             feels = 5.0, humidity = 81, wind = 12.0, windDir = 240, pressure = 1012.0, uv = 1.0, visibility = 18000.0, dew = 4.0)
     }
 
+    /** Which invented calendar: the usual one, or one of Campata's scenes for the test's pictures. */
+    enum class Scene { USUAL, RUNNING, AHEAD, CLEAR }
+    @Volatile var scene = Scene.USUAL
+
     fun agenda(): List<Occurrence> {
         val today = Calendar.getInstance()
         fun at(dayOffset: Int, h: Int, m: Int) = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset); set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) }
@@ -51,15 +55,43 @@ object Sample {
             val b = at(d, h, m)
             return Occurrence(id, title, b.timeInMillis, b.timeInMillis + mins * 60_000L, allDay, colour, Agenda.dayKey(b), place)
         }
+        /** Something lasting [days] days from [d]; all day unless it starts at an hour. */
+        fun span(id: Long, title: String, d: Int, days: Int, colour: Int, from: Int = -1): Occurrence {
+            val b = at(d, maxOf(from, 0), 0); val e = at(d + days - 1, 17, 0)
+            val first = Agenda.dayKey(b)
+            return Occurrence(id, title, b.timeInMillis, e.timeInMillis, from < 0, colour, maxOf(first, Agenda.dayKey(today)), "", -1L, first, Agenda.dayKey(e), true)
+        }
         val green = 0xFF3E9C6A.toInt(); val gold = 0xFFD9A441.toInt(); val red = 0xFFD7262E.toInt()
-        today.timeInMillis
-        return listOf(
+        val blue = 0xFF5C8FD6.toInt()
+        return when (scene) {
+            Scene.CLEAR -> emptyList()
+            // Ten days' leave on its third day, a trip inside it, an evening past midnight
+            Scene.RUNNING -> listOf(
+                span(21, "Annual leave", -2, 10, green),
+                ev(22, "Dentist", 0, 23, 30, 25, gold, "High Street"),
+                ev(23, "Night train", 1, 22, 0, 480, red, "Platform 4"),
+                span(24, "Lisbon", 2, 3, blue),
+                ev(25, "Dinner by the river", 3, 19, 30, 120, gold),
+                ev(26, "Team stand-up", 9, 9, 30, 15, red, "Studio"))
+            // Leave still to come, a conference with hours, and a rota running past the days looked at
+            Scene.AHEAD -> listOf(
+                ev(31, "Team stand-up", 0, 23, 30, 15, green, "Studio"),
+                span(32, "Compliance conference", 1, 3, red, from = 9),
+                ev(33, "Lunch with Sam", 2, 13, 0, 60, gold, "The Garden Café"),
+                span(34, "Annual leave", 5, 10, green),
+                ev(35, "Concert in the park", 6, 16, 30, 120, red),
+                span(36, "On call", 8, 20, blue),
+                ev(37, "Dentist", 9, 9, 0, 30, gold))
+            Scene.USUAL -> listOf(
             ev(1, "Team stand-up", 0, 23, 30, 15, green, "Studio"),
             ev(2, "Lunch with Sam", 1, 13, 0, 60, gold, "The Garden Café"),
             ev(3, "Bank holiday", 1, 0, 0, 1440, green, allDay = true),
             ev(4, "Five-a-side", 1, 18, 30, 60, red, "Sports centre"),
             ev(5, "Dentist", 2, 9, 0, 30, gold),
             ev(6, "Concert in the park", 3, 16, 30, 120, red),
-        ).sortedWith(compareBy<Occurrence> { it.day }.thenBy { !it.allDay }.thenBy { it.begin })
+            // The concert and the dinner fall inside a long weekend (19 Dec 2026, Campata)
+            span(7, "Long weekend", 3, 4, blue),
+            ev(8, "Dinner by the river", 4, 19, 30, 120, gold))
+        }.sortedWith(compareBy<Occurrence> { it.day }.thenBy { !it.allDay }.thenBy { it.begin })
     }
 }

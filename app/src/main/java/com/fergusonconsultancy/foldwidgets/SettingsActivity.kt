@@ -52,6 +52,11 @@ class SettingsActivity : Activity() {
             runCatching { Matrix.render(this) }.onFailure { android.util.Log.e("FoldWidgets", "matrix", it) }
             java.io.File(filesDir, "matrix.done").writeText("1")
         }.start()
+        // Debug builds only: what is read from the phone's real calendar (19 Dec 2026, Campata)
+        if (intent.getStringExtra("open") == "real" && debuggable) Thread {
+            runCatching { Matrix.real(this) }.onFailure { android.util.Log.e("FoldWidgets", "real", it) }
+            java.io.File(filesDir, "real.done").writeText("1")
+        }.start()
         // Debug builds only, for the windows test: --es search <words> fills the weather search once,
         // as if typed (only on a fresh start, so a rebuild can't simply put it back)
         if (saved == null && debuggable) intent.getStringExtra("search")?.let { query = it; intent.removeExtra("search") }
@@ -277,7 +282,7 @@ class SettingsActivity : Activity() {
             column.addView(eyebrow("Calendar"))
             column.addView(card().apply {
                 val hide = AgendaOptions.hideDeclined(me)
-                addView(row("Declined invitations", if (hide) "Left out of the agenda" else "Shown in the agenda",
+                addView(row("Declined invitations", if (hide) "Left out of the agenda and month" else "Shown in the agenda and month",
                     toggle(!hide, "Show declined invitations") { v -> AgendaOptions.setHideDeclined(me, !v); redraw() }))
                 val apps = listOfNotNull(null to "Default",
                     (AgendaOptions.SAMSUNG to "Samsung").takeIf { AgendaOptions.installed(me, AgendaOptions.SAMSUNG) },

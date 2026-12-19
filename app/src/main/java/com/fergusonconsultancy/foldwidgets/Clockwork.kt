@@ -15,7 +15,7 @@ import android.provider.CalendarContract
 /**
  * Keeps the agenda and weather current without a running service: a job when the calendar
  * changes, a job every half hour for the weather, and an alarm for when the agenda next changes
- * by itself (an event ending, or midnight turning today into tomorrow).
+ * by itself (an event starting or ending, or midnight turning today into tomorrow).
  */
 class Clockwork : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
@@ -33,7 +33,7 @@ class Clockwork : BroadcastReceiver() {
         const val ACTION_TICK = "com.fergusonconsultancy.foldwidgets.TICK"
 
         /**
-         * Sets the alarm for the next change: the agenda's (an event ending, midnight) or the top of
+         * Sets the alarm for the next change: the agenda's (an event starting or ending, midnight) or the top of
          * the hour, when the glass's light moves on. Inexact, so it needs no special permission.
          */
         fun arm(c: Context) {
@@ -41,7 +41,8 @@ class Clockwork : BroadcastReceiver() {
             val hour = java.util.Calendar.getInstance().apply {
                 add(java.util.Calendar.HOUR_OF_DAY, 1); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 5)
             }.timeInMillis
-            val agenda = if (Widgets.ids(c, Kind.AGENDA).isEmpty()) Long.MAX_VALUE else runCatching { Agenda.nextChange(c) }.getOrDefault(hour)
+            // Momento shows the same rows, so it needs the same starts and ends (19 Dec 2026)
+            val agenda = if (Widgets.ids(c, Kind.AGENDA).isEmpty() && Widgets.ids(c, Kind.MOMENTO).isEmpty()) Long.MAX_VALUE else runCatching { Agenda.nextChange(c) }.getOrDefault(hour)
             // Momento: an event coming into its 45 minutes, rain into its two hours, a pause running out
             val momento = runCatching { Momento.nextChange(c) }.getOrDefault(Long.MAX_VALUE)
             val at = minOf(hour, agenda, momento)

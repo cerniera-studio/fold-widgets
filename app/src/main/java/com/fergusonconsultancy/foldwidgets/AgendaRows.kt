@@ -28,21 +28,12 @@ class AgendaRows : RemoteViewsService() {
         const val EXTRA_FACE_H = "fw.rows.faceh"
     }
 
-    /** A day heading (with whether it is the first) or an event. */
-    private class Row(val day: Int, val first: Boolean, val event: Occurrence?)
-
     private class Rows(val c: Context, val id: Int, val w: Float, val h: Float, val kk: Float, val faceH: Float) : RemoteViewsFactory {
-        private var rows: List<Row> = emptyList()
+        private var rows: List<AgendaPainter.Row> = emptyList()
         override fun onCreate() {}
         override fun onDestroy() {}
         override fun onDataSetChanged() {
-            val out = ArrayList<Row>()
-            var last = -1
-            for (o in Agenda.ahead(c, id)) {
-                if (o.day != last) { out += Row(o.day, last == -1, null); last = o.day }
-                out += Row(o.day, false, o)
-            }
-            rows = out
+            rows = AgendaPainter.rows(c, id)
         }
         override fun getCount() = rows.size
         override fun getViewTypeCount() = 1
@@ -65,18 +56,18 @@ class AgendaRows : RemoteViewsService() {
             val whole = if (faceH > 0f && faceH < full.h) com.cerniera.kit.Surface(full.finish, full.ground, full.w, faceH, full.radius, full.hairline) else full
             val k = if (kk > 0f) kk else Kind.AGENDA.scaleFor(whole.w, whole.h)
             val s = whole.scaled(k)
-            val st = AgendaPainter.rowStyle(c, s, Widgets.detailed(c, id))
-            val lines = r.event?.let { AgendaPainter.titleLines(c, st, it, px / (d * k), AgendaPainter.margin(s)).size } ?: 1
+            val st = AgendaPainter.rowStyle(c, s, Widgets.detailed(c, id), rows)
+            val lines = r.event?.let { AgendaPainter.setTitle(c, st, it, px / (d * k), AgendaPainter.margin(s)).count } ?: 1
             val hDp = st.height(r.event, r.first, lines) * k
             val bmp = Bitmap.createBitmap(px, Math.round(hDp * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             bmp.density = Math.round(d * 160f)
             val cv = Canvas(bmp).apply { scale(d * k, d * k) }
             val sampleY = s.h * 0.6f
             val e = r.event
-            if (e == null) AgendaPainter.paintDay(c, cv, s, st, r.day, r.first, sampleY)
+            if (e == null) AgendaPainter.paintDay(c, cv, s, st, r, sampleY)
             else {
-                AgendaPainter.paintEvent(c, cv, s, st, e, px / (d * k), sampleY)
-                rv.setContentDescription(R.id.row, e.title)
+                AgendaPainter.paintEvent(c, cv, s, st, r, e, px / (d * k), sampleY)
+                rv.setContentDescription(R.id.row, AgendaPainter.spoken(e))
                 rv.setOnClickFillInIntent(R.id.row, Intent().putExtra(Widgets.EXTRA_TARGET, Agenda.openEvent(c, e)))
             }
             rv.setImageViewBitmap(R.id.row_face, bmp)
