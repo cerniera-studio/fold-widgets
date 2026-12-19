@@ -39,6 +39,22 @@ object Matrix {
                 val bmp = whole(c, -10 - n, kind, s, d, Finish.VETRO, ground)
                 save(bmp, File(dir, "${kind.name.lowercase()}-${s.width.toInt()}x${s.height.toInt()}.png"))
             }
+            // Campata (19 Dec 2026): how long things last, at every size, in both agendas and both months
+            for ((scene, name) in listOf(Sample.Scene.RUNNING to "running", Sample.Scene.AHEAD to "ahead")) {
+                Sample.scene = scene
+                for (cls in listOf("AgendaSmall", "AgendaLarge", "MonthSmall", "MonthLarge")) for (s in SIZES) {
+                    val bmp = whole(c, previewId(cls), Widgets.kindForClass(cls)!!, s, d, Finish.VETRO, ground)
+                    save(bmp, File(dir, "campata-$name-${cls.lowercase()}-${s.width.toInt()}x${s.height.toInt()}.png"))
+                }
+            }
+            Sample.scene = Sample.Scene.CLEAR
+            for ((n, _) in AgendaOptions.RANGES) {
+                val spare = -90
+                AgendaOptions.setDays(c, spare, n)
+                save(whole(c, spare, Kind.AGENDA, SizeF(255f, 164f), d, Finish.VETRO, ground), File(dir, "campata-clear-$n.png"))
+                Prefs.of(c).edit().remove("agenda_days_$spare").apply()
+            }
+            Sample.scene = Sample.Scene.USUAL
             // The picker's previews, one per entry, at its default size
             val m = AppWidgetManager.getInstance(c)
             val previews = File(c.filesDir, "previews").apply { deleteRecursively(); mkdirs() }
@@ -57,7 +73,24 @@ object Matrix {
                 save(onCanvas(bmp), File(previews, "preview_$name.png"))
             }
             showcase(c, File(c.filesDir, "showcase").apply { deleteRecursively(); mkdirs() })
-        } finally { Sample.on = false; Momento.sample = null }
+        } finally { Sample.on = false; Sample.scene = Sample.Scene.USUAL; Momento.sample = null }
+    }
+
+    /**
+     * The phone's own calendar, not the samples (19 Dec 2026): what the agenda and the month read from it,
+     * as words and pictures, for the emulator's check that Android hands over what Campata expects.
+     */
+    fun real(c: Context) {
+        val dir = File(c.filesDir, "real").apply { deleteRecursively(); mkdirs() }
+        val id = previewId("AgendaLarge")
+        val marks = MonthPainter.marksNow(c)
+        File(dir, "real.txt").writeText((
+            Agenda.ahead(c, id).map { "event ${AgendaPainter.spoken(it)} | ${it.first}-${it.last} under ${it.day} | ${if (it.allDay) "all day" else AgendaPainter.detail(c, it)}" } +
+            marks.spans.map { "month span ${it.first}-${it.second}" } + marks.single.sorted().map { "month day $it" } +
+            "next change ${java.time.Instant.ofEpochMilli(Agenda.nextChange(c)).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()}").joinToString("\n") + "\n")
+        val ground = Ground.flat(0xFF1B211E.toInt())
+        save(whole(c, id, Kind.AGENDA, SizeF(255f, 361f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "agenda.png"))
+        save(whole(c, previewId("MonthLarge"), Kind.MONTH, SizeF(255f, 267f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "month.png"))
     }
 
     /** Ids below −100 stand for picker entries: the painters read the variant from them. */
@@ -86,18 +119,19 @@ object Matrix {
         val cv = Canvas(bmp).apply { scale(d, d) }
         val bottom = if (scene.listBottom >= 0f) scene.listBottom else size.height - 6f
         cv.clipRect(0f, scene.listTop, size.width, bottom)
-        var y = scene.listTop
-        var last = -1
-        for (o in Agenda.ahead(c, id)) {
+        var y = Math.round(scene.listTop * d) / d
+        // As AgendaRows lays them out: each row its own whole number of pixels tall, clipped to itself, so a
+        // break in a span's line would show here as it would on the phone
+        for (r in AgendaPainter.rows(c, id)) {
             if (y > bottom) break
-            if (o.day != last) {
-                cv.save(); cv.translate(0f, y); cv.scale(k, k)
-                AgendaPainter.paintDay(c, cv, all, st, o.day, last == -1, all.h * 0.6f); cv.restore()
-                y += st.height(null, last == -1) * k; last = o.day
-            }
-            cv.save(); cv.translate(0f, y); cv.scale(k, k)
-            AgendaPainter.paintEvent(c, cv, all, st, o, size.width / k, all.h * 0.6f); cv.restore()
-            y += st.height(o, false) * k
+            val o = r.event
+            val lines = o?.let { AgendaPainter.setTitle(c, st, it, size.width / k, AgendaPainter.margin(all)).count } ?: 1
+            val h = Math.round(st.height(o, r.first, lines) * k * d) / d
+            cv.save(); cv.translate(0f, y); cv.clipRect(0f, 0f, size.width, h); cv.scale(k, k)
+            if (o == null) AgendaPainter.paintDay(c, cv, all, st, r, all.h * 0.6f)
+            else AgendaPainter.paintEvent(c, cv, all, st, r, o, size.width / k, all.h * 0.6f)
+            cv.restore()
+            y += h
         }
         return bmp
     }

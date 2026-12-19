@@ -13,10 +13,11 @@ import android.provider.CalendarContract
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
 /** One occurrence of an event. All-day events are kept on their own calendar day. */
-class Occurrence(val eventId: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val colour: Int, val day: Int, val location: String = "", val calendar: Long = -1L)
+class Occurrence(val eventId: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val colour: Int, val day: Int, val location: String = "", val calendar: Long = -1L,
+    /** Its first and last days, and whether it is long enough to be drawn as a span (Campata, 19 Dec 2026). */
+    val first: Int = day, val last: Int = day, val span: Boolean = false)
 
 object Agenda {
     const val DAYS = 14
@@ -39,6 +40,9 @@ object Agenda {
         return all.filter { (cals == null || it.calendar in cals) && it.day <= last }
     }
 
+    /** The last day widget [id] looks at. */
+    fun lastDay(c: Context, id: Int): Int = Campata.key(java.time.LocalDate.now().plusDays(AgendaOptions.days(c, id) - 1L))
+
     private fun everything(c: Context): List<Occurrence> {
         if (Sample.on) return Sample.agenda()
         if (!allowed(c)) return emptyList()
@@ -57,38 +61,33 @@ object Agenda {
         )
         val hideDeclined = AgendaOptions.hideDeclined(c)
         val out = ArrayList<Occurrence>()
-        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-        val local = Calendar.getInstance()
-        val today = dayKey(local)
+        val zone = java.time.ZoneId.systemDefault()
+        val today = dayKey(Calendar.getInstance())
         runCatching {
             c.contentResolver.query(uri, cols, "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN} ASC")?.use { cur ->
                 while (cur.moveToNext()) {
                     if (hideDeclined && cur.getInt(8) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
                     val allDay = cur.getInt(4) == 1
                     val begin = cur.getLong(2); val end = cur.getLong(3)
-                    val day = if (allDay) { utc.timeInMillis = begin; dayKey(utc) } else { local.timeInMillis = begin; dayKey(local) }
-                    if (allDay) {
-                        // An all-day event ends at midnight UTC of the day after its last day
-                        utc.timeInMillis = end - 1; if (dayKey(utc) < today) continue
-                    } else if (end <= now) continue
-                    // A timed event that began before today and runs on belongs to today
+                    val d = Campata.days(begin, end, allDay, zone)
+                    val first = Campata.key(d.first); val last = Campata.key(d.last)
+                    if (if (allDay) last < today else end <= now) continue
+                    // One that began before today and runs on belongs to today
                     out += Occurrence(cur.getLong(0), cur.getString(1)?.takeIf { it.isNotBlank() } ?: "Busy", begin, end, allDay,
-                        cur.getInt(5) or 0xFF000000.toInt(), if (allDay) day else maxOf(day, today), cur.getString(6)?.trim().orEmpty(), cur.getLong(7))
+                        cur.getInt(5) or 0xFF000000.toInt(), maxOf(first, today), cur.getString(6)?.trim().orEmpty(), cur.getLong(7), first, last, d.span)
                 }
             }
         }
-        // Today's all-day events that began earlier still show today
-        return out.map { if (it.allDay && it.day < today) Occurrence(it.eventId, it.title, it.begin, it.end, true, it.colour, today, it.location, it.calendar) else it }
+        return out
             .sortedWith(compareBy<Occurrence> { it.day }.thenBy { !it.allDay }.thenBy { it.begin })
     }
 
-    /** The moment the agenda next changes on its own: the next event's end, or midnight. */
+    /** The moment the agenda next changes on its own: an event's start (so "Now" comes with it) or end, or midnight. */
     fun nextChange(c: Context): Long {
         val midnight = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5)
         }.timeInMillis
-        val nextEnd = ahead(c).filter { !it.allDay }.minOfOrNull { it.end } ?: Long.MAX_VALUE
-        return minOf(midnight, nextEnd)
+        return Campata.nextChange(System.currentTimeMillis(), midnight, ahead(c).filter { !it.allDay }.map { it.begin to it.end })
     }
 
     fun openDay(c: Context, millis: Long): Intent = Intent(Intent.ACTION_VIEW)
@@ -215,7 +214,6 @@ object AgendaPainter : Painter {
         var y = if (wide) p + 2f else headBottom + (if (bare) 12f else 18f)
         val listW = s.w - x0 - p
         val events = Agenda.ahead(c, id)
-        val labelP = c.label(s.accent(x0 + listW / 2, y))
         val timeP = c.ink(14.5f, s.ink(x0 + 30f, y), 600)
         val titleP = c.ink(14.5f, s.ink(x0 + listW / 2, y), 450)
         val detailP = c.meta(s.muted(x0 + listW / 2, y))
@@ -223,15 +221,15 @@ object AgendaPainter : Painter {
         val widest = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 22); set(Calendar.MINUTE, 58) }
         val timeW = timeP.measureText(fmt.format(widest.time)) + 8f
         val rowH = if (tall) 40f else 27f
-        val labelH = 11f + 9f
         val bottom = s.h - p
         val todayKey = Agenda.dayKey(Calendar.getInstance())
 
         if (events.isEmpty()) {
             val emptyP = c.statement(s.ink(x0 + listW / 2, y + 12f))
-            canvas.textTop(if (AgendaOptions.days(c, id) == 1) "Nothing more today" else "Nothing ahead", x0, y + 4f, emptyP)
+            val (statement, note) = Campata.clear(AgendaOptions.days(c, id))
+            canvas.textTop(statement, x0, y + 4f, emptyP)
             val noteP = c.ink(13f, s.muted(x0 + listW / 2, y + 34f), 450)
-            canvas.textTop("Two clear weeks", x0, y + 4f + emptyP.textSize * 1.3f, noteP)
+            if (note != null) canvas.textTop(note, x0, y + 4f + emptyP.textSize * 1.3f, noteP)
             return Scene(hits)
         }
 
@@ -239,29 +237,26 @@ object AgendaPainter : Painter {
         // each day heading and event is a row of its own in a scrolling list laid over the glass
         if (!bare) return Scene(hits, listTop = y - 4f)
 
-        var shown = 0
-        var lastDay = -1
-        for ((i, o) in events.withIndex()) {
-            val needsLabel = o.day != lastDay && !bare
+        // The smallest agenda doesn't scroll: one line an event, as many as fit, the weekday standing in
+        // for the day headings. A span's words go first as it shrinks; its line stays (Campata)
+        val rows = rows(c, id, events, headings = false)
+        val px = 1.1f / s.hairline
+        for ((i, r) in rows.withIndex()) {
+            val o = r.event ?: continue
             val thisRow = if (o.allDay) 27f else rowH
-            val need = (if (needsLabel) labelH + (if (lastDay >= 0) 9f else 0f) else 0f) + thisRow
-            val reserve = if (i < events.size - 1 && !bare) 16f else 0f
-            if (y + need + reserve > bottom + 2f) break
-            if (needsLabel) {
-                if (lastDay >= 0) y += 9f
-                labelP.color = s.accent(x0 + listW / 2, y)
-                canvas.textTop(dayName(o.day), x0, y, labelP)
-                y += labelH
-                lastDay = o.day
-            }
+            if (y + thisRow > bottom + 2f) break
+            val after = rows.getOrNull(i + 1)?.event
+            val lastShown = after != null && y + thisRow + (if (after.allDay) 27f else rowH) > bottom + 2f
             val firstMid = y + 9f
             val detailed = tall && !o.allDay
-            // The calendar's colour, as a bar spanning the event's lines
-            canvas.drawRoundRect(RectF(x0, y + 1f, x0 + 3f, y + (if (detailed) 32f else 17f)), 1.5f, 1.5f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = o.colour })
+            val barEnd = if (detailed) 32f else 17f
+            canvas.save(); canvas.translate(0f, y)
+            // The last row there is room for: a line that runs on fades rather than being cut
+            bars(canvas, x0, r, o, barEnd, thisRow, px, fade = lastShown)
+            canvas.restore()
             val tx0 = x0 + 11f
             val time = when {
-                bare && o.day != todayKey -> SimpleDateFormat("EEE", Locale.getDefault()).format(java.util.Date(o.begin))
+                o.day != todayKey -> Campata.date(o.day).format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
                 o.allDay -> ""
                 o.begin <= now -> "Now"
                 else -> fmt.format(java.util.Date(o.begin))
@@ -273,21 +268,104 @@ object AgendaPainter : Painter {
                 canvas.drawText(fit(time, timeP, timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
             }
             titleP.color = s.ink(titleX + 30f, firstMid)
-            canvas.drawText(fit(o.title, titleP, s.w - p - titleX), titleX, firstMid + capHeight(titleP) / 2, titleP)
+            val width = s.w - p - titleX
+            canvas.drawText(fit(o.title, titleP, width), titleX, firstMid + capHeight(titleP) / 2, titleP)
+            spanWords(o, detailed).firstOrNull { titleP.measureText(o.title) + GAP + detailP.measureText("·  $it") <= width }?.let {
+                detailP.color = s.muted(titleX + 30f, firstMid)
+                canvas.drawText("·  $it", titleX + titleP.measureText(o.title) + GAP, firstMid + capHeight(titleP) / 2, detailP)
+            }
             if (detailed) {
                 detailP.color = s.muted(titleX + 30f, firstMid + 17f)
-                canvas.drawText(fitWords(detail(c, o), detailP, s.w - p - titleX), titleX, firstMid + 17f + capHeight(detailP) / 2, detailP)
+                canvas.drawText(fitWords(detail(c, o), detailP, width), titleX, firstMid + 17f + capHeight(detailP) / 2, detailP)
             }
             if (hits.size < 12) hits += Hit(RectF(x0 - 4f, y - 3f, s.w, y + thisRow - 3f), Act.Open(intent = Agenda.openEvent(c, o)), o.title)
             y += thisRow
-            shown++
-        }
-        if (shown < events.size && !bare) {
-            val moreP = c.meta(s.muted(x0 + listW / 2, y + 6f))
-            canvas.textTop("+ ${events.size - shown} more", x0 + 11f, y + 2f, moreP)
         }
         return Scene(hits)
     }
+
+    /** A row of the agenda: a day's heading or an event, with the pieces of any span's line that pass it. */
+    class Row(val day: Int, val first: Boolean, val event: Occurrence?, val rails: List<Campata.Rail>)
+
+    /** [events] as rows, each day headed if [headings], and the spans' lines worked out through them. */
+    fun rows(c: Context, id: Int, events: List<Occurrence> = Agenda.ahead(c, id), headings: Boolean = true): List<Row> {
+        val list = ArrayList<Triple<Int, Boolean, Occurrence?>>()
+        var last = -1
+        for (o in events) {
+            if (headings && o.day != last) { list += Triple(o.day, last == -1, null); last = o.day }
+            list += Triple(o.day, false, o)
+        }
+        val rails = Campata.rails(list.map { (d, _, o) -> Campata.Item(d, o?.takeIf { it.span }?.last, o?.colour ?: 0) }, Agenda.lastDay(c, id))
+        return list.mapIndexed { i, (d, f, o) -> Row(d, f, o, rails[i]) }
+    }
+
+    private const val BAR = 3f
+    private const val LINE = 1.5f
+
+    /**
+     * An event's colour bar, and the spans' lines past it (19 Dec 2026, Campata). Each row is a picture of
+     * its own, so a line is drawn to the row's very edges, [height] dp tall, and the pieces meet. A span
+     * stands its own bar in the margin, where its line then runs: the deck, with what falls inside it on
+     * the inner side; its title keeps its place. Everything upright is set on whole pixels ([px] a dp).
+     */
+    private fun bars(cv: Canvas, x0: Float, r: Row, o: Occurrence?, barEnd: Float, height: Float, px: Float, fade: Boolean = false) {
+        fun snap(v: Float) = Math.round(v * px) / px
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val own = r.rails.firstOrNull { it.part == Campata.Part.START }
+        if (o != null && own == null) cv.drawRoundRect(RectF(x0, 1f, x0 + BAR, barEnd), 1.5f, 1.5f, paint.apply { color = o.colour })
+        for (rail in r.rails) {
+            val left = snap(x0 - 7f - rail.lane * 4.5f)
+            val mid = left + BAR / 2
+            val wide = maxOf(1f, Math.round(LINE * px).toFloat()) / px
+            val a = snap(mid - wide / 2); val b = a + wide
+            val quiet = (rail.colour and 0x00FFFFFF) or (0xB8 shl 24)
+            val gone = rail.colour and 0x00FFFFFF
+            val past = height + 2f   // clipped by the row's own edge, so no soft pixel shows at a join
+            paint.shader = null
+            when (rail.part) {
+                Campata.Part.START -> {
+                    // The bar stands beside its title as any event's does, then draws in to the line
+                    val neck = barEnd + 7f
+                    val shape = android.graphics.Path().apply {
+                        moveTo(left, 1f + BAR / 2)
+                        arcTo(RectF(left, 1f, left + BAR, 1f + BAR), 180f, 180f)
+                        lineTo(left + BAR, barEnd - 2f)
+                        cubicTo(left + BAR, barEnd + 2f, b, barEnd + 2f, b, neck)
+                        lineTo(b, past); lineTo(a, past); lineTo(a, neck)
+                        cubicTo(a, barEnd + 2f, left, barEnd + 2f, left, barEnd - 2f)
+                        close()
+                    }
+                    paint.shader = android.graphics.LinearGradient(0f, barEnd - 2f, 0f, if (fade) height else neck, rail.colour, if (fade) gone else quiet, android.graphics.Shader.TileMode.CLAMP)
+                    cv.drawPath(shape, paint)
+                }
+                Campata.Part.THROUGH, Campata.Part.OPEN -> {
+                    if (fade || rail.part == Campata.Part.OPEN)
+                        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, height, quiet, gone, android.graphics.Shader.TileMode.CLAMP)
+                    else paint.color = quiet
+                    cv.drawRect(a, -2f, b, past, paint)
+                }
+                Campata.Part.END -> {
+                    // It closes on a point, the bar's own width, level with the foot of the last event inside
+                    paint.color = quiet
+                    cv.drawRect(a, -2f, b, barEnd - BAR / 2, paint)
+                    paint.color = rail.colour
+                    cv.drawCircle(mid, barEnd - BAR / 2, BAR / 2, paint)
+                }
+            }
+        }
+        paint.shader = null
+    }
+
+    /** What a span says after its title; nothing where the line beneath ([detailed]) already names its end. */
+    private fun spanWords(o: Occurrence, detailed: Boolean): List<String> =
+        if (!o.span || detailed) emptyList()
+        else Campata.words(Campata.date(o.first), Campata.date(o.last), java.time.LocalDate.now())
+
+    /** Between a title and a span's words. */
+    private const val GAP = 6f
+
+    /** A title's lines and, for a span, its words and the line (from 0) they stand on. */
+    class Title(val lines: List<String>, val words: String? = null, val on: Int = 0) { val count get() = maxOf(lines.size, on + 1) }
 
     /** The measures the scrolling list shares with the widget. */
     class RowStyle(val x0: Float, val tall: Boolean, val timeW: Float) {
@@ -307,18 +385,33 @@ object AgendaPainter : Painter {
      * been one line cut at about fifteen characters ("Arsenal vs Bourn…") with room for a second
      * beneath it: the widget audit's agenda fault.
      */
-    fun titleLines(c: Context, st: RowStyle, o: Occurrence, width: Float, margin: Float): List<String> {
+    fun setTitle(c: Context, st: RowStyle, o: Occurrence, width: Float, margin: Float): Title {
         val titleX = if (o.allDay) st.x0 + 11f else st.x0 + 11f + st.timeW
-        return wrap(o.title, titlePaint(c, 0), (width - margin - titleX).coerceAtLeast(20f), 2)
+        val room = (width - margin - titleX).coerceAtLeast(20f)
+        val tp = titlePaint(c, 0)
+        val lines = wrap(o.title, tp, room, 2)
+        // A span's words (Campata): after the title where they fit, fuller words first; else on a line beneath
+        // a one-line title; else left to the line down the margin
+        val words = spanWords(o, st.tall && !o.allDay)
+        if (words.isEmpty()) return Title(lines)
+        val wp = c.meta(0)
+        val used = tp.measureText(lines.last()) + GAP
+        words.firstOrNull { used + wp.measureText("·  $it") <= room }?.let { return Title(lines, "·  $it", lines.size - 1) }
+        if (lines.size == 1) words.firstOrNull { wp.measureText(it) <= room }?.let { return Title(lines, it, 1) }
+        return Title(lines)
     }
+
+    /** A row as it is read aloud: the title, and for a span how long it lasts. */
+    fun spoken(o: Occurrence) = listOfNotNull(o.title, spanWords(o, false).firstOrNull()).joinToString(", ")
 
     /**
      * The line beneath a timed event: when it ends and where, never its start again (the start
      * already leads the row in bold; the audit found it said twice, the second time cut off).
      */
     fun detail(c: Context, o: Occurrence): String {
-        val fmt = android.text.format.DateFormat.getTimeFormat(c)
-        val until = "Until " + fmt.format(java.util.Date(o.end))
+        val time = android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(o.end))
+        // Past midnight it names the day as well (19 Dec 2026): "Until Sun 06:00"
+        val until = Campata.until(o.end, time, Campata.date(o.day), java.time.ZoneId.systemDefault())
         return if (o.location.isNotEmpty()) "$until  ·  ${o.location}" else until
     }
 
@@ -336,21 +429,24 @@ object AgendaPainter : Painter {
     }
 
     /** A day heading row: TODAY, TOMORROW, MON 2 NOV. */
-    fun paintDay(c: Context, cv: Canvas, s: Surface, st: RowStyle, day: Int, first: Boolean, sampleY: Float) {
+    fun paintDay(c: Context, cv: Canvas, s: Surface, st: RowStyle, r: Row, sampleY: Float) {
+        val day = r.day; val first = r.first
+        bars(cv, st.x0, r, null, st.height(null, first), st.height(null, first), 1.1f / s.hairline)
         val labelP = c.label(s.accent(s.w / 2, sampleY))
         cv.textTop(dayName(day), st.x0, if (first) 0f else 9f, labelP)
     }
 
     /** One event as a row of the scrolling list, [width] dp wide. */
-    fun paintEvent(c: Context, cv: Canvas, s: Surface, st: RowStyle, o: Occurrence, width: Float, sampleY: Float) {
+    fun paintEvent(c: Context, cv: Canvas, s: Surface, st: RowStyle, r: Row, o: Occurrence, width: Float, sampleY: Float) {
         val p = margin(s)
         val now = System.currentTimeMillis()
         val fmt = android.text.format.DateFormat.getTimeFormat(c)
         val firstMid = 9f
         val detailed = st.tall && !o.allDay
-        val lines = titleLines(c, st, o, width, p)
-        val extra = TITLE_LEAD * (lines.size - 1)
-        cv.drawRoundRect(RectF(st.x0, 1f, st.x0 + 3f, extra + if (detailed) 32f else 17f), 1.5f, 1.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = o.colour })
+        val title = setTitle(c, st, o, width, p)
+        val lines = title.lines
+        val extra = TITLE_LEAD * (title.count - 1)
+        bars(cv, st.x0, r, o, extra + if (detailed) 32f else 17f, st.height(o, false, title.count), 1.1f / s.hairline)
         val tx0 = st.x0 + 11f
         val time = when { o.allDay -> ""; o.begin <= now -> "Now"; else -> fmt.format(java.util.Date(o.begin)) }
         val titleX = if (time.isEmpty()) tx0 else tx0 + st.timeW
@@ -360,6 +456,10 @@ object AgendaPainter : Painter {
         }
         val titleP = titlePaint(c, s.ink(titleX + 30f, sampleY))
         lines.forEachIndexed { i, l -> cv.drawText(l, titleX, firstMid + i * TITLE_LEAD + capHeight(titleP) / 2, titleP) }
+        title.words?.let {
+            val x = if (title.on < lines.size) titleX + titleP.measureText(lines[title.on]) + GAP else titleX
+            cv.drawText(it, x, firstMid + title.on * TITLE_LEAD + capHeight(titleP) / 2, c.meta(s.muted(x + 20f, sampleY)))
+        }
         if (detailed) {
             val detailP = c.meta(s.muted(titleX + 30f, sampleY))
             cv.drawText(fitWords(detail(c, o), detailP, width - p - titleX), titleX, firstMid + extra + 17f + capHeight(detailP) / 2, detailP)

@@ -15,12 +15,12 @@ import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * The month. Weeks start on Monday. Today is a filled disc in the ink with its number cut out in
  * the ground's colour; days of the neighbouring months fade back; a day with something in your
- * calendar carries a small dot in the finish's light. On the large size the month's name heads it
+ * calendar carries a small dot in the finish's light, and a span (Campata, 19 Dec 2026) is one fine
+ * line from its first day to its last, broken at each week's end. On the large size the month's name heads it
  * in Italiana. Concentrato: smaller, the weekday initials fall away; smallest, only today is left,
  * its number in Italiana.
  */
@@ -54,7 +54,8 @@ object MonthPainter : Painter {
         val rows = (lead + days + 6) / 7
         val start = (first.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -lead) }
         val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, rows * 7) }
-        val busy = busyDays(c, start.timeInMillis, end.timeInMillis)
+        val marks = marks(c, start.timeInMillis, end.timeInMillis)
+        val busy = marks.single
 
         val cw = (s.w - 2 * p) / 7f
         if (minOf(s.w, s.h) >= 130f) {
@@ -67,6 +68,12 @@ object MonthPainter : Painter {
 
         val day = start.clone() as Calendar
         val todayKey = Agenda.dayKey(today)
+        // The spans first, beneath the numbers, so today's disc rests on the line as on a deck
+        val monday = Campata.date(Agenda.dayKey(start))
+        for (r in 0 until rows) {
+            val week = monday.plusDays(r * 7L)
+            spans(canvas, s, marks.spans, week, p, cw, top + rh * (r + 0.5f) + size, size, todayKey) { col -> week.plusDays(col.toLong()).monthValue == today.get(Calendar.MONTH) + 1 }
+        }
         for (r in 0 until rows) for (col in 0 until 7) {
             val cx = p + cw * (col + 0.5f)
             val cy = top + rh * (r + 0.5f)
@@ -101,7 +108,8 @@ object MonthPainter : Painter {
         val top = p + capHeight(titleP) + 8f * k
         val start = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -((get(Calendar.DAY_OF_WEEK) + 5) % 7)) }
         val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 7) }
-        val busy = busyDays(c, start.timeInMillis, end.timeInMillis)
+        val marks = marks(c, start.timeInMillis, end.timeInMillis)
+        val busy = marks.single
         val cw = (s.w - 2 * p) / 7f
         val rowH = s.h - top - p
         val headP = c.label(s.muted(s.w / 2, top), k, 9.5f).apply { textAlign = Paint.Align.CENTER }
@@ -109,6 +117,7 @@ object MonthPainter : Painter {
         val size = minOf(cw * 0.42f, (rowH - capHeight(headP)) * 0.42f)
         val todayKey = Agenda.dayKey(today)
         val day = start.clone() as Calendar
+        spans(canvas, s, marks.spans, Campata.date(Agenda.dayKey(start)), p, cw, numY + size * 0.95f + 3f * k, size, todayKey) { true }
         listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, l ->
             val cx = p + cw * (i + 0.5f)
             canvas.textTop(l, cx, top, headP)
@@ -138,25 +147,65 @@ object MonthPainter : Painter {
         canvas.drawText(SimpleDateFormat("EEE", Locale.getDefault()).format(now.time).uppercase(), s.w / 2, top + block, dayP)
     }
 
-    /** Days between [from] and [to] with at least one event, as day keys. Empty without access. */
-    private fun busyDays(c: Context, from: Long, to: Long): Set<Int> {
-        if (!Agenda.allowed(c)) return emptySet()
+    /**
+     * One week's stretches of the spans' line, centred on [y]: from the first day's number to the last's,
+     * each true end closed with a point the size of a day's dot. Where a span runs on into the next week
+     * the line carries on past the Sunday and in before the Monday. Days of a neighbouring month ([inMonth]
+     * false) fade back as their numbers do. Set on whole pixels, so it is a hairline and never a blur.
+     */
+    private fun spans(canvas: Canvas, s: Surface, spans: List<Pair<Int, Int>>, monday: java.time.LocalDate, p: Float, cw: Float, y: Float, size: Float, todayKey: Int, inMonth: (Int) -> Boolean) {
+        val px = 1.1f / s.hairline
+        val thick = maxOf(1f, Math.round(size * 0.08f * px).toFloat()) / px
+        val top = Math.round((y - thick / 2) * px) / px
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val today = Campata.date(todayKey)
+        fun shade(col: Int) { val a = s.accent(p + cw * (col + 0.5f), y); paint.color = if (inMonth(col)) a else (a and 0x00FFFFFF) or 0x4D000000 }
+        // A day's piece of line is drawn once, however many spans share it, so a faded one never doubles up
+        val left = BooleanArray(7); val right = BooleanArray(7); val ends = BooleanArray(7)
+        for (w in Campata.week(spans, monday)) for (col in w.from..w.to) {
+            if (col > w.from || !w.opens) left[col] = true
+            if (col < w.to || !w.closes) right[col] = true
+            if ((col == w.from && w.opens) || (col == w.to && w.closes)) ends[col] = true
+        }
+        for (col in 0 until 7) {
+            val cx = p + cw * (col + 0.5f)
+            shade(col)
+            // At the week's edges the line stops short of the glass, so the break is seen
+            val a = if (!left[col]) cx else if (col == 0) cx - cw * 0.36f else p + cw * col
+            val b = if (!right[col]) cx else if (col == 6) cx + cw * 0.36f else p + cw * (col + 1)
+            if (b > a) canvas.drawRect(Math.round(a * px) / px, top, Math.round(b * px) / px, top + thick, paint)
+            if (ends[col] && monday.plusDays(col.toLong()) != today) canvas.drawCircle(cx, top + thick / 2, size * 0.11f, paint)
+        }
+    }
+
+    /**
+     * What lies between [from] and [to]: the days with an event of their own, and the spans. Empty without
+     * access. Declined invitations are left out as the agenda leaves them out (19 Dec 2026: the month had
+     * kept them, and a declined conference would now be a line across its week).
+     */
+    private fun marks(c: Context, from: Long, to: Long): Campata.Marks {
+        if (Sample.on) return Sample.agenda().let { l -> Campata.Marks(l.filter { !it.span }.map { it.first }.toSet(), l.filter { it.span }.map { it.first to it.last }) }
+        if (!Agenda.allowed(c)) return Campata.Marks(emptySet(), emptyList())
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from - 86_400_000L); ContentUris.appendId(it, to)
         }.build()
-        val out = HashSet<Int>()
-        val local = Calendar.getInstance()
-        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        val single = HashSet<Int>(); val spans = ArrayList<Pair<Int, Int>>()
+        val zone = java.time.ZoneId.systemDefault()
+        val hideDeclined = AgendaOptions.hideDeclined(c)
         runCatching {
-            c.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY),
+            c.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
+                CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.SELF_ATTENDEE_STATUS),
                 "${CalendarContract.Instances.VISIBLE} = 1", null, null)?.use { cur ->
                 while (cur.moveToNext()) {
-                    val cal = if (cur.getInt(1) == 1) utc else local
-                    cal.timeInMillis = cur.getLong(0)
-                    out += Agenda.dayKey(cal)
+                    if (hideDeclined && cur.getInt(3) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
+                    val d = Campata.days(cur.getLong(0), cur.getLong(1), cur.getInt(2) == 1, zone)
+                    if (d.span) spans += Campata.key(d.first) to Campata.key(d.last) else single += Campata.key(d.first)
                 }
             }
         }
-        return out
+        return Campata.Marks(single, spans)
     }
+
+    /** What the month marks now, for the emulator's check of the real calendar (debug builds only). */
+    fun marksNow(c: Context): Campata.Marks = System.currentTimeMillis().let { marks(c, it - 40 * 86_400_000L, it + 40 * 86_400_000L) }
 }
