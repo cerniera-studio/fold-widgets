@@ -241,7 +241,7 @@ object AgendaPainter : Painter {
         // for the day headings. A span's words go first as it shrinks; its line stays (Campata)
         val rows = rows(c, id, events, headings = false)
         val px = 1.1f / s.hairline
-        @Suppress("NAME_SHADOWING") val x0 = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 7f)
+        val left = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 7f)
         for ((i, r) in rows.withIndex()) {
             val o = r.event ?: continue
             val thisRow = if (o.allDay) 27f else rowH
@@ -253,9 +253,9 @@ object AgendaPainter : Painter {
             val barEnd = if (detailed) 32f else 17f
             canvas.save(); canvas.translate(0f, y)
             // The last row there is room for: a line that runs on fades rather than being cut
-            bars(canvas, x0, r, o, barEnd, thisRow, px, fade = lastShown)
+            bars(canvas, left, r, o, barEnd, thisRow, px, fade = lastShown)
             canvas.restore()
-            val tx0 = x0 + 11f
+            val tx0 = left + 11f
             val time = when {
                 o.day != todayKey -> Campata.date(o.day).format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
                 o.allDay -> ""
@@ -279,7 +279,7 @@ object AgendaPainter : Painter {
                 detailP.color = s.muted(titleX + 30f, firstMid + 17f)
                 canvas.drawText(detail(c, o, detailP, width), titleX, firstMid + 17f + capHeight(detailP) / 2, detailP)
             }
-            if (hits.size < 12) hits += Hit(RectF(x0 - 4f, y - 3f, s.w, y + thisRow - 3f), Act.Open(intent = Agenda.openEvent(c, o)), o.title)
+            if (hits.size < 12) hits += Hit(RectF(left - 4f, y - 3f, s.w, y + thisRow - 3f), Act.Open(intent = Agenda.openEvent(c, o)), o.title)
             y += thisRow
         }
         return Scene(hits)
