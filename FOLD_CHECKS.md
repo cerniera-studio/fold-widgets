@@ -12,7 +12,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] After stopping Sveglia's alarm, the agenda with the day's weather and when to leave <!-- giro: night -->
 - [x] With music on before an event, the leave line rides on the music face and the agenda takes over near the time
 - [x] The cover's Momento carries one note at most <!-- giro: cover -->
-- [ ] On the main screen the day strip is easy to read: now, events, rain and sunset <!-- giro: main -->
+- [x] On the main screen the day strip is easy to read: now, events, rain and sunset <!-- giro: main -->
 
 ## Music
 
@@ -28,5 +28,5 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Shapes
 
-- [ ] Cover turned: each widget redrawn for the turned screen, nothing cut off
-- [ ] Main upright and main turned: each widget fills its space, with no empty band
+- [x] Cover turned: each widget redrawn for the turned screen, nothing cut off
+- [x] Main upright and main turned: each widget fills its space, with no empty band
