@@ -12,6 +12,8 @@ class SolcoStillReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         Widgets.inBackground(this) {
             Backdrop.invalidate()
+            // Posa (20 Dec 2026): the grain has settled round one page's widgets, so only those redraw
+            if (i.getBooleanExtra("page", false)) { Places.redrawPage(c); return@inBackground }
             Widgets.renderAll(c)
             Look.tell(c)
         }

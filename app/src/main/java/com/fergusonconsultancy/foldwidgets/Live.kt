@@ -39,19 +39,24 @@ import java.util.concurrent.Executor
 class LiveService : AccessibilityService() {
 
     private lateinit var worker: Handler
+    /** Posa's own thread: a screenshot being matched, or widgets redrawn, must not hold up the grain. */
+    private lateinit var placer: Handler
     private var homes: Set<String> = emptySet()
     private var lastShot = 0L
 
     override fun onServiceConnected() {
         worker = Handler(HandlerThread("live").apply { start() }.looper)
+        placer = Handler(HandlerThread("places").apply { start() }.looper)
         homes = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL)
             .map { it.activityInfo.packageName }.toSet()
         running = true
         Live.note(this, "Live mode on")
         soon(600)
+        soonPlaces(PLACES_MS)
+        Places.tell(this)
     }
 
-    override fun onDestroy() { running = false; super.onDestroy() }
+    override fun onDestroy() { running = false; Places.tell(this); super.onDestroy() }
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
@@ -59,7 +64,28 @@ class LiveService : AccessibilityService() {
         if (pkg !in homes && e.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         // Wait for the page to come to rest: every scroll pushes the moment back
         soon(SETTLE_MS)
+        tries = 0
+        soonPlaces(PLACES_MS)
     }
+
+    // Posa (20 Dec 2026): the places alone, for Solco's grain. No screenshot, so no need to wait as long
+    private var tries = 0
+    private val placing = Runnable {
+        // The shade or an app just closed is still the window in front for a moment, with no word when it has
+        // gone (found on the emulator, 20 Dec 2026): look again, a few times at most
+        if (!homeInFront()) { android.util.Log.d("FoldWidgets", "Places: home not in front"); if (tries++ < 4) soonPlaces(250L); return@Runnable }
+        // Another live wallpaper has no use for this. Android 13 won't say which wallpaper is set (null), and
+        // a message Solco isn't there to hear costs nothing, so not knowing is no reason to keep quiet.
+        val paper = runCatching { android.app.WallpaperManager.getInstance(this).wallpaperInfo?.packageName }.getOrNull()
+        if (paper != null && paper != com.cerniera.kit.SolcoStill.PACKAGE) return@Runnable
+        val s = Backdrop.screenSize(this)
+        val (boxes, followers) = findWidgets()
+        android.util.Log.d("FoldWidgets", "Places: ${boxes.size} + ${followers.size} in the launcher, ${s.x}x${s.y}")
+        val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }
+            .onFailure { android.util.Log.e("FoldWidgets", "Places", it) }.getOrDefault(0L)
+        if (again > 0) soonPlaces(again)
+    }
+    private fun soonPlaces(ms: Long) { if (::placer.isInitialized) { placer.removeCallbacks(placing); placer.postDelayed(placing, ms) } }
 
     private val capture = Runnable { shoot() }
     private fun soon(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(capture); worker.postDelayed(capture, ms) } }
@@ -133,6 +159,7 @@ class LiveService : AccessibilityService() {
     companion object {
         @Volatile var running = false
         private const val SETTLE_MS = 380L
+        private const val PLACES_MS = 180L
         private const val MIN_GAP_MS = 400L
 
         fun enabled(c: Context): Boolean {
