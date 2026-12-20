@@ -70,10 +70,14 @@ class LiveService : AccessibilityService() {
     private val placing = Runnable {
         // The shade or an app just closed is still the window in front for a moment, with no word when it has
         // gone (found on the emulator, 20 Dec 2026): look again, a few times at most
-        if (!homeInFront()) { if (tries++ < 4) soonPlaces(250L); return@Runnable }
-        if (!com.cerniera.kit.Backdrop.solcoShowing(this)) return@Runnable
+        if (!homeInFront()) { android.util.Log.d("FoldWidgets", "Places: home not in front"); if (tries++ < 4) soonPlaces(250L); return@Runnable }
+        if (!com.cerniera.kit.Backdrop.solcoShowing(this)) {
+            android.util.Log.d("FoldWidgets", "Places: Solco isn't the wallpaper (${runCatching { android.app.WallpaperManager.getInstance(this).wallpaperInfo?.packageName }.getOrElse { it.toString() }})")
+            return@Runnable
+        }
         val s = Backdrop.screenSize(this)
         val (boxes, followers) = findWidgets()
+        android.util.Log.d("FoldWidgets", "Places: ${boxes.size} + ${followers.size} in the launcher, ${s.x}x${s.y}")
         val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }
             .onFailure { android.util.Log.e("FoldWidgets", "Places", it) }.getOrDefault(0L)
         if (again > 0) soonPlaces(again)
