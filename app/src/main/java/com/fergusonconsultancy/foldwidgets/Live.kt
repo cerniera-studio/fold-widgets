@@ -69,7 +69,8 @@ class LiveService : AccessibilityService() {
         if (!homeInFront() || !com.cerniera.kit.Backdrop.solcoShowing(this)) return@Runnable
         val s = Backdrop.screenSize(this)
         val (boxes, followers) = findWidgets()
-        val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }.getOrDefault(0L)
+        val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }
+            .onFailure { android.util.Log.e("FoldWidgets", "Places", it) }.getOrDefault(0L)
         if (again > 0) soonPlaces(again)
     }
     private fun soonPlaces(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(placing); worker.postDelayed(placing, ms) } }
