@@ -61,12 +61,17 @@ class LiveService : AccessibilityService() {
         if (pkg !in homes && e.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         // Wait for the page to come to rest: every scroll pushes the moment back
         soon(SETTLE_MS)
+        tries = 0
         soonPlaces(PLACES_MS)
     }
 
     // Posa (20 Dec 2026): the places alone, for Solco's grain. No screenshot, so no need to wait as long
+    private var tries = 0
     private val placing = Runnable {
-        if (!homeInFront() || !com.cerniera.kit.Backdrop.solcoShowing(this)) return@Runnable
+        // The shade or an app just closed is still the window in front for a moment, with no word when it has
+        // gone (found on the emulator, 20 Dec 2026): look again, a few times at most
+        if (!homeInFront()) { if (tries++ < 4) soonPlaces(250L); return@Runnable }
+        if (!com.cerniera.kit.Backdrop.solcoShowing(this)) return@Runnable
         val s = Backdrop.screenSize(this)
         val (boxes, followers) = findWidgets()
         val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }
