@@ -74,10 +74,10 @@ class LiveService : AccessibilityService() {
         // The shade or an app just closed is still the window in front for a moment, with no word when it has
         // gone (found on the emulator, 20 Dec 2026): look again, a few times at most
         if (!homeInFront()) { android.util.Log.d("FoldWidgets", "Places: home not in front"); if (tries++ < 4) soonPlaces(250L); return@Runnable }
-        if (!com.cerniera.kit.Backdrop.solcoShowing(this)) {
-            android.util.Log.d("FoldWidgets", "Places: Solco isn't the wallpaper (${runCatching { android.app.WallpaperManager.getInstance(this).wallpaperInfo?.packageName }.getOrElse { it.toString() }})")
-            return@Runnable
-        }
+        // Another live wallpaper has no use for this. Android 13 won't say which wallpaper is set (null), and
+        // a message Solco isn't there to hear costs nothing, so not knowing is no reason to keep quiet.
+        val paper = runCatching { android.app.WallpaperManager.getInstance(this).wallpaperInfo?.packageName }.getOrNull()
+        if (paper != null && paper != com.cerniera.kit.SolcoStill.PACKAGE) return@Runnable
         val s = Backdrop.screenSize(this)
         val (boxes, followers) = findWidgets()
         android.util.Log.d("FoldWidgets", "Places: ${boxes.size} + ${followers.size} in the launcher, ${s.x}x${s.y}")
