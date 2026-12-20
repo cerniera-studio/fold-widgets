@@ -9,7 +9,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Momento
 
 - [x] Pressing play in Spotify or Poweramp brings the music face
-- [ ] After stopping Sveglia's alarm, the agenda with the day's weather and when to leave <!-- giro: night -->
+- [x] After stopping Sveglia's alarm, the agenda with the day's weather and when to leave <!-- giro: night -->
 - [x] With music on before an event, the leave line rides on the music face and the agenda takes over near the time
 - [x] The cover's Momento carries one note at most <!-- giro: cover -->
 - [x] On the main screen the day strip is easy to read: now, events, rain and sunset <!-- giro: main -->
