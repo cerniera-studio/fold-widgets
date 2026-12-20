@@ -35,6 +35,8 @@ class LookProvider : ContentProvider() {
         // content://…look/seats is Nodo's, as it always was; content://…look/seats/<package> is that app's.
         // Where widgets sit on the home screen is shared with the family only (26 Nov 2026).
         val seg = uri.pathSegments
+        // Posa (20 Dec 2026): where the widgets sit on the page at rest, for Solco's grain; family only
+        if (seg.firstOrNull() == "places") { family(c); return Places.cursor(c) }
         if (seg.firstOrNull() == "seats") { family(c); return Look.seats(c, seg.getOrNull(1) ?: Look.NODO) }
         // The glass's picture is always handed over (26 Nov 2026): the image chosen for that screen,
         // else a still of the system wallpaper, so every follower's glass shows the same picture as
@@ -126,8 +128,8 @@ object Look {
     }
 
     /** Tells every follower to redraw (the look itself unchanged: new places only). */
-    fun tell(c: Context) {
-        followers(c).forEach { pkg -> runCatching { c.sendBroadcast(Intent(CHANGED).setPackage(pkg)) } }
+    fun tell(c: Context, only: Set<String>? = null) {
+        followers(c).filter { only == null || it in only }.forEach { pkg -> runCatching { c.sendBroadcast(Intent(CHANGED).setPackage(pkg)) } }
     }
 
     /**

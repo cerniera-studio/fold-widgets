@@ -49,9 +49,11 @@ class LiveService : AccessibilityService() {
         running = true
         Live.note(this, "Live mode on")
         soon(600)
+        soonPlaces(PLACES_MS)
+        Places.tell(this)
     }
 
-    override fun onDestroy() { running = false; super.onDestroy() }
+    override fun onDestroy() { running = false; Places.tell(this); super.onDestroy() }
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
@@ -59,7 +61,18 @@ class LiveService : AccessibilityService() {
         if (pkg !in homes && e.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         // Wait for the page to come to rest: every scroll pushes the moment back
         soon(SETTLE_MS)
+        soonPlaces(PLACES_MS)
     }
+
+    // Posa (20 Dec 2026): the places alone, for Solco's grain. No screenshot, so no need to wait as long
+    private val placing = Runnable {
+        if (!homeInFront() || !com.cerniera.kit.Backdrop.solcoShowing(this)) return@Runnable
+        val s = Backdrop.screenSize(this)
+        val (boxes, followers) = findWidgets()
+        val again = runCatching { Places.look(this, boxes.map { it to packageName } + followers.map { it.box to it.pkg }, s.x, s.y) }.getOrDefault(0L)
+        if (again > 0) soonPlaces(again)
+    }
+    private fun soonPlaces(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(placing); worker.postDelayed(placing, ms) } }
 
     private val capture = Runnable { shoot() }
     private fun soon(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(capture); worker.postDelayed(capture, ms) } }
@@ -133,6 +146,7 @@ class LiveService : AccessibilityService() {
     companion object {
         @Volatile var running = false
         private const val SETTLE_MS = 380L
+        private const val PLACES_MS = 180L
         private const val MIN_GAP_MS = 400L
 
         fun enabled(c: Context): Boolean {
