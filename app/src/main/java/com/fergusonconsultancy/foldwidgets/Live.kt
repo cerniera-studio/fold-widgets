@@ -39,11 +39,14 @@ import java.util.concurrent.Executor
 class LiveService : AccessibilityService() {
 
     private lateinit var worker: Handler
+    /** Posa's own thread: a screenshot being matched, or widgets redrawn, must not hold up the grain. */
+    private lateinit var placer: Handler
     private var homes: Set<String> = emptySet()
     private var lastShot = 0L
 
     override fun onServiceConnected() {
         worker = Handler(HandlerThread("live").apply { start() }.looper)
+        placer = Handler(HandlerThread("places").apply { start() }.looper)
         homes = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL)
             .map { it.activityInfo.packageName }.toSet()
         running = true
@@ -82,7 +85,7 @@ class LiveService : AccessibilityService() {
             .onFailure { android.util.Log.e("FoldWidgets", "Places", it) }.getOrDefault(0L)
         if (again > 0) soonPlaces(again)
     }
-    private fun soonPlaces(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(placing); worker.postDelayed(placing, ms) } }
+    private fun soonPlaces(ms: Long) { if (::placer.isInitialized) { placer.removeCallbacks(placing); placer.postDelayed(placing, ms) } }
 
     private val capture = Runnable { shoot() }
     private fun soon(ms: Long) { if (::worker.isInitialized) { worker.removeCallbacks(capture); worker.postDelayed(capture, ms) } }
