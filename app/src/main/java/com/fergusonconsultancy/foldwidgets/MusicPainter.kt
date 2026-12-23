@@ -1,5 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
+import com.cerniera.kit.Spec
 import com.cerniera.kit.Grammar
 import com.cerniera.kit.Surface
 import com.cerniera.kit.lum

@@ -1,5 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Spec
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
