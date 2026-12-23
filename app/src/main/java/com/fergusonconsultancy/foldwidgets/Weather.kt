@@ -903,6 +903,9 @@ object WeatherPainter : Painter {
     private const val WEEK_INK = 15f   // a row's own height, sky included
     private fun weekH(rows: Int, f: Float = 1f) = (rows - 1) * WEEK_ROW * f + WEEK_INK
 
+    /** The wind's speed without its direction, where both can't be set whole ("12 mph", never "WSW 12…"). */
+    private fun calm(v: String) = if (v.endsWith(" mph")) v.split(' ').takeLast(2).joinToString(" ") else v
+
     /** The details as [g] sets them out: tiles, a label over its value; or lines, the label at the left and the value at the right. */
     private fun details(c: Context, cv: Canvas, s: Surface, tiles: List<Pair<String, String>>, g: Tiles, left: Float, top: Float, right: Float, f: Float) {
         val w = right - left
@@ -914,6 +917,7 @@ object WeatherPainter : Painter {
             var labelP = c.label(s.muted(left + 30f, y), 1f, 10f)
             fun fits() = labelP.measureText(t.first.uppercase()) + 8f + valueP.measureText(value) <= w
             if (!fits()) value = value.substringBefore(" · ")
+            if (!fits()) value = calm(value)
             if (!fits()) labelP = c.ink(9.5f, labelP.color, 600, tracking = 0.04f)
             if (!fits()) valueP = c.ink(12f, valueP.color, 600)
             val label = t.first.uppercase().let { if (fits()) it else it.substringBefore(' ') }
@@ -935,7 +939,7 @@ object WeatherPainter : Painter {
             val x = left + colW * (i % g.cols); val y = top + Tiles.ROW * f * (i / g.cols)
             val labelP = c.label(s.muted(x + colW / 2, y), 1f, 10.5f)
             val valueP = c.ink(15f, s.ink(x + colW / 2, y + 20f), 600)
-            val value = if (valueP.measureText(t.second) <= colW - 8f) t.second else t.second.substringBefore(" · ")
+            val value = listOf(t.second, t.second.substringBefore(" · "), calm(t.second)).let { v -> v.firstOrNull { valueP.measureText(it) <= colW - 8f } ?: v.last() }
             cv.textTop(fit(t.first.uppercase(), labelP, colW - 8f), x, y, labelP)
             cv.drawText(fit(value, valueP, colW - 8f), x, y + Tiles.TILE, valueP)
         }

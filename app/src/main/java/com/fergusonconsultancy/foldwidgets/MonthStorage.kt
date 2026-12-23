@@ -61,7 +61,9 @@ object MonthPainter : Painter {
         // A tall column (23 Dec 2026): its weeks had been pulled apart to fill the height, with bands of nothing
         // between them. The grid keeps its own proportions on the foot, and today stands above it, large
         if (spec.size == SizeClass.TALL_COLUMN) {
-            val grid = rows * cw * 1.35f + cw * 0.9f
+            val want = (s.w - 2 * p) * 0.5f + 56f       // what the day needs above it
+            val pitch = (((s.h - p - top - 12f - want) / cw - 0.9f) / rows).coerceIn(1.35f, 2.2f)
+            val grid = (rows * pitch + 0.9f) * cw
             val room = s.h - p - grid - top - 12f
             if (room >= 60f) {
                 val size = minOf(room * 0.78f, (s.w - 2 * p) * 0.62f)
