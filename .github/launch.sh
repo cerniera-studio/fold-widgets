@@ -45,7 +45,6 @@ grep -q "Until $(date -u -d @$((T0 + 2*DAY)) +%a) " shots/real/real.txt || { ech
 grep -q "event Declined" shots/real/real.txt && { echo "::error::Campata: a declined event is shown"; REAL=1; }
 [ "$(grep -c 'month span' shots/real/real.txt)" = 1 ] || { echo "::error::Campata: the month draws a declined span"; REAL=1; }
 adb shell pm revoke $PKG android.permission.READ_CALENDAR
-bash .github/coro.sh || REAL=1
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "shot $1"; }
 open() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.SettingsActivity ${1:+--es open $1} >/dev/null; sleep 6; }
 shape() {  # name WxH dpi

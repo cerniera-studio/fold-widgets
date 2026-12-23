@@ -111,6 +111,17 @@ fun fitsWhole(s: String, p: TextPaint, width: Float, lines: Int): Boolean {
 }
 
 /**
+ * [s] in as few lines of [width] as it needs, evened so none is left holding a single word: "A chance of
+ * showers / around 15:00", never "A chance of showers around / 15:00" (Coro, 23 Dec 2026).
+ */
+fun even(s: String, p: TextPaint, width: Float, lines: Int): List<String> {
+    val n = wrap(s, p, width, lines).size
+    var w = width
+    if (n > 1) while (w > 40f && fitsWhole(s, p, w - 2f, n)) w -= 2f
+    return wrap(s, p, w, n)
+}
+
+/**
  * A title set as large as it can be, up to [lines] lines, never breaking a word: each size in
  * [sizes] is tried from largest; the first at which the whole title fits wins. If none does, the
  * smallest is used and the title ends on a whole word and an ellipsis.

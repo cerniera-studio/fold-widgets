@@ -370,10 +370,7 @@ object WeatherPainter : Painter {
         for (size in sizes) {
             val p = c.ink(size, 0, 500)
             if (!fitsWhole(text, p, width, lines)) continue
-            val n = wrap(text, p, width, lines).size
-            var w = width
-            if (n > 1) while (w > 40f && fitsWhole(text, p, w - 2f, n)) w -= 2f
-            return Words(p, wrap(text, p, w, n))
+            return Words(p, even(text, p, width, lines))
         }
         return null
     }
@@ -410,7 +407,7 @@ object WeatherPainter : Painter {
         if (!instead) { cv.textTop(fit(words, wordsP, blockW), x, y, wordsP); y += 17f }
         rain?.let { it.draw(cv, x, y, s.accent(x + 40f, y + 6f)); y += it.height + 0.5f }
         if (showRange) cv.textTop(fit(rangeText, rangeP, blockW), x, y, rangeP)
-        x += blockW + 12f
+        x += blockW + (if (rain != null) 18f else 12f)
         val g = minOf(s.h * 0.42f, 46f)
         // The sky gives way to the hours when there is room for one but not both
         val rest = s.w - p - x
@@ -512,13 +509,13 @@ object WeatherPainter : Painter {
         gap?.let { it.draw(cv, left, y, s.ink(left + textW / 2, y + 6f)); y += it.height }
         val plain = p + maxOf(placeP.textSize * 1.4f + wordsP.textSize * 1.2f, g)
         val topBlock = if (rain == null && gap == null) plain else maxOf(plain, y)
-        // What the words take below the sky, the figure gives back
         val taken = topBlock - plain
 
         // As large as the room allows, judged by the figure's own width (27 Nov 2026): it had been held
         // to 30% of the width whatever it said, so a "2°" stood small with empty space beside it
         val tempMax = if (tiny) minOf(s.h * 0.34f, w * 0.3f).coerceAtLeast(24f) else minOf(s.h * 0.34f, 150f).coerceAtLeast(44f)
-        var tempSize = tempMax
+        // The figure gives back all that the words took below the sky, so what stands beneath keeps its place
+        var tempSize = if (taken > 0f) (tempMax - taken * 1.45f).coerceAtLeast(44f) else tempMax
         var tempP = c.ink(tempSize, s.ink(left + 40f, topBlock + tempSize / 2), display = true)
         if (!tiny) {
             // Room for the figure: the width beside nothing (the sky sits above, with the place), capped
@@ -576,7 +573,9 @@ object WeatherPainter : Painter {
         val lineH = if (showRange) 20f else 0f
         val g = (w * 0.28f).coerceIn(20f, 34f)
         // The temperature fills what is left, never past the foot
-        var size = minOf(w * 0.5f, (bottom - top - lineH) * 0.9f, if (s.h >= 230f) 64f else 56f).coerceAtLeast(18f)
+        // The figure gives way to the words before anything beneath it does
+        val spoken = if (rain != null && !instead) rain.height else 0f
+        var size = minOf(w * 0.5f, (bottom - top - lineH) * 0.9f, maxOf(if (s.h >= 230f) 64f - spoken else 56f, 40f)).coerceAtLeast(18f)
         var tempP = c.ink(size, s.ink(left + w * 0.3f, top + size / 2), display = true)
         while (BigTemp.inkHeight(tempP, fc.temp) + 4f > bottom - top - lineH && size > 18f) { size -= 2f; tempP = c.ink(size, tempP.color, display = true) }
         val capT = capHeight(tempP)
@@ -625,6 +624,8 @@ object WeatherPainter : Painter {
         if (on(WeatherOptions.Item.RANGE)) parts += "H ${Weather.deg(fc.high)}   L ${Weather.deg(fc.low)}"
         if (on(WeatherOptions.Item.FEELS) && fc.feels != null) parts += "Feels like ${Weather.deg(fc.feels)}"
         val lineP = c.meta(s.muted(p + w / 2, s.h - p - 6f), k)
+        // Too little left for the figure: the range gives way to the words, not the temperature
+        if (rain != null && s.h - p - lineP.textSize * 1.6f - top < 46f * k) parts.clear()
         val lineH = if (parts.isEmpty()) 0f else lineP.textSize * 1.6f
         val bottom = s.h - p - lineH
         // As large as fits both the height left and the width, judged by the figures' real ink, tails included

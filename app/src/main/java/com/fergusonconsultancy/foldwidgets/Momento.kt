@@ -567,9 +567,12 @@ object Momento {
             // Rain: fine streaks slanting down from just under the line, across each wet hour
             p.strokeWidth = 0.9f * k
             st.rain.forEach { (h, chance) ->
-                val gap = (if (chance >= Coro.SURE) 3.5f else if (chance >= Coro.LIKELY) 5f else 6.5f) * k
+                val near = (if (chance >= Coro.SURE) 3.5f else if (chance >= Coro.LIKELY) 5f else 6.5f) * k
+                // A whole number to the hour, so the streaks run on evenly from one wet hour into the next
+                val hour = (x1 - x0) / 12f
+                val gap = hour / Math.round(hour / near).coerceAtLeast(1)
                 val fall = if (chance >= Coro.LIKELY) 1f else 0.6f
-                var bx = x(h) + 1.5f * k; val end = x(h + 3_600_000L)
+                var bx = x(h) + gap / 2f; val end = x(h + 3_600_000L)
                 p.color = s.muted(bx, y + 5f * k).let { if (chance >= Coro.LIKELY) it else (it and 0x00FFFFFF) or (((it ushr 24) * 7 / 10) shl 24) }
                 while (bx <= end) { canvas.drawLine(bx, y + 3f * k, bx - 1.4f * fall * k, y + (3f + 4.5f * fall) * k, p); bx += gap }
             }
@@ -616,7 +619,7 @@ object Momento {
             val full = s.w - INSET * 2 - 10f
             fun words(n: Note, width: Float) = if (n.short != null && p.measureText(n.text) > width) n.short else n.text
             val two = notes.singleOrNull()?.takeIf { it.key == Moments.RAIN_COMING.id }?.let { words(it, full) }
-                ?.takeIf { p.measureText(it) > full && fitsWhole(it, p, full, 2) }?.let { wrap(it, p, full, 2) }
+                ?.takeIf { p.measureText(it) > full && fitsWhole(it, p, full, 2) }?.let { even(it, p, full, 2) }
             val more = if (two != null) SECOND else 0f
             val band = (if (rows > 0) rows * ROW + 16f + more else 8f) + stripH
             // The face, in the room above the notes

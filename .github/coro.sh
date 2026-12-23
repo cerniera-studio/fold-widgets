@@ -2,7 +2,9 @@
 # Coro (23 Dec 2026): the real Cielo installed beside Fold Widgets, holding an invented day of broken rain
 # for Harrogate. The weather widget, its dry gap and Momento's note must say word for word what Cielo's own
 # page says. Three days: sure rain with a dry gap, likely rain, a chance of showers. The network is off, so
-# neither app can fetch a real forecast over it. Cielo is removed again at the end.
+# neither app can fetch a real forecast over it. Cielo is removed again at the end. Runs after android16.sh,
+# with the build it installed, on the emulator Cielo's own tests use: with -gpu swiftshader_indirect the
+# emulator itself closes when Cielo's page opens.
 PKG=com.fergusonconsultancy.foldwidgets
 CIELO=com.fergusonconsultancy.cielo
 BAD=0
@@ -46,8 +48,10 @@ PY
   adb shell "run-as $CIELO mkdir -p shared_prefs; cat /data/local/tmp/cielo-prefs.xml | run-as $CIELO sh -c 'cat > shared_prefs/cielo.xml'"
   # What the widgets say
   adb shell run-as $PKG rm -f files/coro.done
-  adb shell am start -W -n $PKG/.SettingsActivity --es open coro >/dev/null
-  for i in $(seq 1 30); do adb shell run-as $PKG ls files/coro.done >/dev/null 2>&1 && break; sleep 2; done
+  for try in 1 2; do
+    adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.SettingsActivity --es open coro >/dev/null
+    for i in $(seq 1 30); do adb shell run-as $PKG ls files/coro.done >/dev/null 2>&1 && break 2; sleep 2; done
+  done
   for f in coro.txt weather.png weather-main.png; do adb exec-out run-as $PKG cat files/coro/$f > shots/coro/$1-$f; done
   # What Cielo's own page says
   adb shell am start -W -n $CIELO/.MainActivity >/dev/null; sleep 8
