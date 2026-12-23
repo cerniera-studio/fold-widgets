@@ -40,23 +40,23 @@ jobs:
         shell: bash
         run: |
           set +e
-          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+          gradle assembleSideloadDebug --no-daemon 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           # Surface compiler and Gradle errors as annotations, readable without the full log
           grep -E "^e: |What went wrong|^> [^T]|Could not|rror:" build.log | grep -v "^> Task" | head -10 | while IFS= read -r line; do echo "::error::${line}"; done
           exit $status
 
       - name: Unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: gradle :app:testSideloadDebugUnitTest --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: FoldWidgets-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/sideload/debug/*.apk
 
       # Each build is published with its APK, so Officina can install it: main as a release, branches as pre-releases
       - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FoldWidgets.apk
+        run: cp app/build/outputs/apk/sideload/debug/app-sideload-debug.apk FoldWidgets.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -103,5 +103,87 @@ jobs:
           name: android16
           path: |
             shots/coro
+            a16-*.png
+            android16*.txt
+
+  # Google Play's version (23 Dec 2026): the same code built without all-files access or live mode, shrunk
+  # by R8. Checked against Play's rules, opened on Android 16 in the four shapes, and its bundle kept for
+  # upload. Signed with the upload key once its four secrets exist; until then the bundle is unsigned.
+  play-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Unpack the upload key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 isn't set, so this bundle is unsigned and can't be uploaded to Play"
+            exit 0
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Tests, the bundle and its APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set +e
+          gradle :app:testPlayDebugUnitTest :app:bundlePlayRelease :app:assemblePlayRelease --no-daemon 2>&1 | tee release.log
+          status=${PIPESTATUS[0]}
+          grep -E "^e: |What went wrong|^> [^T]|Could not|rror:|Missing class" release.log | grep -v "^> Task" | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
+          exit $status
+
+      - name: Forget the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Play's rules
+        run: bash .github/play-gate.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FoldWidgets-play-bundle
+          path: |
+            app/build/outputs/bundle/playRelease/*.aab
+            app/build/outputs/mapping/playRelease/mapping.txt
+          if-no-files-found: error
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open the Play build on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/android16.sh play-test.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android16-play
+          path: |
             a16-*.png
             android16*.txt

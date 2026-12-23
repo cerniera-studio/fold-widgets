@@ -15,7 +15,7 @@ import com.cerniera.kit.PartenzaRules
  * it sees now, and the log to live with for a week before anything is drawn. Fold Widgets hosts
  * Partenza for the family: Momento and Lume in Fold Taskbar both read what it works out here.
  */
-fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
+fun Activity.partenzaSection(column: LinearLayout, jobs: Jobs, rebuild: () -> Unit) {
     val me = this
     val zone = java.time.ZoneId.systemDefault()
     column.addView(eyebrow("Partenza"))
@@ -36,10 +36,8 @@ fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
         addView(row(title, note, if (Partenza.on(me)) button("Check now", primary = false) {
             android.widget.Toast.makeText(me, "Checking…", android.widget.Toast.LENGTH_SHORT).show()
             // Right here, with the app open: no waiting on a background job
-            Thread {
-                runCatching { Partenza.check(me, "Check now") }
-                runOnUiThread { if (!isFinishing && !isDestroyed) rebuild() }
-            }.start()
+            val app = applicationContext
+            jobs.run({ Partenza.check(app, "Check now") }) { rebuild() }
         } else null))
     })
 
@@ -81,9 +79,44 @@ fun Activity.partenzaSection(column: LinearLayout, rebuild: () -> Unit) {
             val bg = Partenza.backgroundAllowed(me)
             addView(row("All the time", if (bg) "Re-checks start from where the phone is, even while Fold Widgets is closed"
                 else "Without it, re-checks while Fold Widgets is closed start from the last place the phone was seen. Android asks for this on its own page: choose \"Allow all the time\".",
-                if (bg) status(true) else button("Allow", primary = false) { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 32) }))
+                if (bg) status(true) else button("Allow", primary = false) { locationNotice { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 32) } }))
         }
     })
+}
+
+/**
+ * Said before Android asks for location all the time (23 Dec 2026): what is read, when, why, and where
+ * it goes, with the way out as plain as the way on. Google Play requires it; it is fair to ask it anyway.
+ */
+fun Activity.locationNotice(agree: () -> Unit) {
+    val dialog = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+    val page = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(24), px(24), px(24), px(18))
+        addView(label("Location, all the time", 24f, Palette.IVORY, display = true))
+        fun words(t: String) = addView(label(t, 14.5f, Palette.IVORY).apply { setPadding(0, px(12), 0, 0) })
+        words("Fold Widgets collects location data to work out when to leave for your next event, even when the app is closed or not in use.")
+        words("Where you are and where the event is go to TomTom, with the key you added, to time the drive. They go nowhere else, and are never used for adverts.")
+        words("Android asks next: choose \"Allow all the time\". Without it, leave-by times start from the last place the phone was seen.")
+        addView(label("Privacy policy", 14f, Palette.CHAMPAGNE, 500).apply {
+            setPadding(0, px(14), 0, px(14))
+            setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://cerniera-studio.github.io/privacy/fold-widgets.html"))) } }
+        })
+        addView(LinearLayout(context).apply {
+            gravity = android.view.Gravity.END
+            addView(button("Not now", primary = false) { dialog.dismiss() })
+            addView(button("Continue") { dialog.dismiss(); agree() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = px(12) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+    }
+    dialog.setContentView(android.widget.ScrollView(this).apply {
+        background = rounded(Palette.SURFACE, px(24).toFloat(), Palette.HAIRLINE, px(1)); clipToOutline = true; addView(page)
+    })
+    dialog.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        val room = resources.displayMetrics.widthPixels - px(32)
+        setLayout(minOf(room, px(440)), -2)
+    }
+    dialog.show()
 }
 
 /** Partenza's log (29 Nov 2026): technical, so it lives folded under Settings › Diagnostics. */

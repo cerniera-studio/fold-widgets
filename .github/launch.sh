@@ -4,7 +4,7 @@
 # 411 x 960, main about 859 x 896. The emulator stops at 1920 px, so density is lowered to keep the dp.
 set +e
 PKG=com.fergusonconsultancy.foldwidgets
-APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+APK=$(ls app/build/outputs/apk/sideload/debug/*.apk | head -1)
 for i in $(seq 1 30); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 2; done
 sleep 30
 adb install -r "$APK"
@@ -52,6 +52,7 @@ shape() {  # name WxH dpi
   open; shot "$1-settings"
   adb shell input swipe 300 1500 300 300 300; sleep 0.6; adb shell input swipe 300 1500 300 300 300; sleep 1.5
   shot "$1-settings-lower"
+  open location; sleep 1; shot "$1-location"
   open preview; shot "$1-preview"
   # The lower part of the preview, scrolled into view
   local sz=${2#*x}

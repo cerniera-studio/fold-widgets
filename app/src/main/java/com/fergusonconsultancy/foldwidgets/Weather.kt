@@ -83,6 +83,12 @@ object Weather {
         // Unisono: Cielo fetches (if its copy is over half an hour old) and the widget reads that
         if (Unisono.sync(c, fresh = true)) return
         val place = ownPlace(c) ?: return
+        // The same place is asked for at most every 15 minutes, and a server that says "too many" or
+        // is failing is left alone for a while, longer each time (23 Dec 2026)
+        val p = Prefs.of(c)
+        val now = System.currentTimeMillis()
+        val key = "${place.lat},${place.lon}"
+        if (!FetchRules.due(now, key, p.getString("wx_key", null), p.getLong("wx_at", 0L), p.getLong("wx_retry", 0L))) return
         val base = "https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&timezone=auto"
         val full = base +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m," +
@@ -92,7 +98,16 @@ object Weather {
             "&forecast_days=8&wind_speed_unit=mph"
         val minimal = base + "&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day" +
             "&daily=temperature_2m_max,temperature_2m_min&forecast_days=2"
-        val json = runCatching { JSONObject(get(full)).also { parse(it) } }.getOrNull() ?: JSONObject(get(minimal))
+        val json = try {
+            try { JSONObject(get(full)).also { parse(it) } }
+            catch (e: Exception) { if (e is java.io.IOException && (e as? HttpError)?.refusedAsk != true) throw e; JSONObject(get(minimal)) }
+        } catch (e: HttpError) {
+            if (e.busy) {
+                val fails = p.getInt("wx_fails", 0)
+                p.edit().putLong("wx_retry", now + FetchRules.backoff(fails, e.retryAfter)).putInt("wx_fails", fails + 1).apply()
+            }
+            throw e
+        }
         // Air quality and pollen come from a separate service; without them the rest still shows
         runCatching {
             val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${place.lat}&longitude=${place.lon}" +
@@ -101,7 +116,8 @@ object Weather {
         }
         json.put("fetched", System.currentTimeMillis())
         parse(json)  // only keep what reads back cleanly
-        Prefs.of(c).edit().putString("forecast", json.toString()).apply()
+        Prefs.of(c).edit().putString("forecast", json.toString())
+            .putString("wx_key", key).putLong("wx_at", now).remove("wx_retry").remove("wx_fails").apply()
     }
 
     /** Places matching [name], for the settings screen. */
@@ -113,6 +129,20 @@ object Weather {
             Place(r.getString("name"), r.getDouble("latitude"), r.getDouble("longitude"),
                 listOfNotNull(r.optString("admin1").takeIf { it.isNotEmpty() }, r.optString("country").takeIf { it.isNotEmpty() }).joinToString(", "))
         }
+    }
+
+    /** The town a spot is in, from the phone's own geocoder (Open-Meteo's searches by name only). Not on the main thread. */
+    fun reverseName(c: Context, p: Place): String? {
+        val g = android.location.Geocoder(c)
+        val found = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val answer = java.util.concurrent.CompletableFuture<List<android.location.Address>>()
+            g.getFromLocation(p.lat, p.lon, 1, object : android.location.Geocoder.GeocodeListener {
+                override fun onGeocode(list: MutableList<android.location.Address>) { answer.complete(list) }
+                override fun onError(message: String?) { answer.complete(emptyList()) }
+            })
+            answer.get(8, java.util.concurrent.TimeUnit.SECONDS)
+        } else @Suppress("DEPRECATION") g.getFromLocation(p.lat, p.lon, 1)
+        return found?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
     }
 
     /** The phone's last known position, named by the nearest place Open-Meteo knows. */
@@ -130,7 +160,7 @@ object Weather {
         conn.connectTimeout = 10_000; conn.readTimeout = 10_000
         conn.setRequestProperty("User-Agent", "FoldWidgets/1.0")
         try {
-            if (conn.responseCode !in 200..299) throw java.io.IOException("HTTP ${conn.responseCode}")
+            if (conn.responseCode !in 200..299) throw HttpError(conn.responseCode, conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
             return conn.inputStream.bufferedReader().use { it.readText() }
         } finally { conn.disconnect() }
     }

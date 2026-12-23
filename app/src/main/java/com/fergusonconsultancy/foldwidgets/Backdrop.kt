@@ -28,7 +28,7 @@ object Backdrop {
     fun flatGround(c: Context): Ground = KitBackdrop.flatGround(c)
 
     fun ground(c: Context, id: Int): Ground {
-        val live = if (LiveService.enabled(c)) Live.viewOf(c, id)?.let { KitBackdrop.LiveView(it.ox, it.oy, it.gain, it.screenW, it.screenH) } else null
+        val live = if (LiveMode.enabled(c)) Live.viewOf(c, id)?.let { KitBackdrop.LiveView(it.ox, it.oy, it.gain, it.screenW, it.screenH) } else null
         return KitBackdrop.ground(c, Prefs.of(c), id, live)
     }
 }

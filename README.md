@@ -51,13 +51,21 @@ that permission. Nothing else is read.
 - **Notification access:** the only way Android lets an app see other apps' media sessions. No
   notification content is read.
 - **Calendar:** the agenda.
-- **All-files access:** the wallpaper, for the glass.
+- **All-files access:** the wallpaper, for the glass. Not in the Google Play version.
 - **Location (optional):** "Use my location" for the weather.
 
 ## Building
 
 GitHub Actions builds a debug APK on every push (Actions → the latest run → FoldWidgets-apk). One
 fixed debug key, so each build installs over the last.
+
+### Two versions
+
+- **`sideload`** is the one Officina installs: all-files access for the glass, and live mode.
+- **`play`** is the one for Google Play, which refuses both. Its glass takes the wallpaper's colours, or
+  an image chosen in settings. The `play-release` job builds it shrunk, checks it against Play's rules
+  (`.github/play-gate.sh`) and opens it on Android 16. It is signed only when `RELEASE_KEYSTORE_BASE64`,
+  `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` are set as secrets.
 
 ## Known risks, to check on the phone
 

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Weather from Open-Meteo -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -12,9 +11,6 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- The agenda -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Glass: since Android 13 the wallpaper image is only readable with all-files access -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
     <!-- Refreshing the clock-bound widgets at midnight -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Momento's notes (22 Nov 2026): Nodo's most pressing knot, and the read you're partway through in Dorso -->
@@ -173,15 +169,6 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-        </service>
-
-        <service
-            android:name=".LiveService"
-            android:exported="true"
-            android:label="Fold Widgets live mode"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/live" />
         </service>
 
         <!-- The agenda's scrolling list: rows handed to the launcher one at a time -->

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_description">Keeps your Fold widgets legible on every home screen page. When the home screen comes to rest, Fold Widgets takes one screenshot to see where the launcher has placed the wallpaper behind each widget, then redraws the widgets to match. Screenshots are only taken on the home screen, are never saved and never leave the phone. With Solco as the wallpaper it also tells Solco where the widgets are, so its grain can settle round them.</string>
+</resources>

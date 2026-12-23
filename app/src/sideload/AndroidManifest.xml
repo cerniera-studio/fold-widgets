@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The version Officina installs (23 Dec 2026): what Google Play's version is built without.
+     Merged over src/main's manifest; .github/play-gate.sh fails the build if either reaches Play. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Glass: since Android 13 the wallpaper image is only readable with all-files access -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <application>
+        <!-- Live mode: sees where the launcher has the wallpaper behind each widget -->
+        <service
+            android:name=".LiveService"
+            android:exported="true"
+            android:label="Fold Widgets live mode"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/live" />
+        </service>
+    </application>
+</manifest>
