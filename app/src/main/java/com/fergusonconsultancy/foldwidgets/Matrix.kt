@@ -55,6 +55,23 @@ object Matrix {
                 Prefs.of(c).edit().remove("agenda_days_$spare").apply()
             }
             Sample.scene = Sample.Scene.USUAL
+            // Coro (23 Dec 2026): Cielo's words in both weather widgets at every size, and along Momento's foot
+            Momento.sample = null
+            for ((name, spec) in listOf("gap" to "now=9;10-11:80,16-19:80", "likely" to "now=9;13-17:60", "chance" to "now=9;15-16:35",
+                "easing" to "now=9;9-10:80,15-17:55", "mostly" to "now=9;10-11:80,12-15:22,16-19:80")) {
+                Sample.wet = spec
+                for (cls in listOf("WeatherLarge", "WeatherSmall")) for (s in SIZES + listOf(SizeF(255f, 86f), SizeF(385f, 86f))) {
+                    if (cls == "WeatherSmall" && name != "gap" && name != "chance") continue
+                    save(whole(c, previewId(cls), Kind.WEATHER, s, d, Finish.VETRO, ground), File(dir, "coro-$name-${cls.lowercase()}-${s.width.toInt()}x${s.height.toInt()}.png"))
+                }
+                for (s in listOf(SizeF(177f, 226f), SizeF(192f, 164f), SizeF(255f, 164f), SizeF(385f, 480f), SizeF(560f, 300f)))
+                    save(whole(c, previewId("MomentoWidget"), Kind.MOMENTO, s, d, Finish.VETRO, ground), File(dir, "coro-$name-momento-${s.width.toInt()}x${s.height.toInt()}.png"))
+            }
+            // The words must read on every finish, dark and light
+            Sample.wet = "now=9;10-11:80,16-19:80"
+            for (f in Finish.entries) save(whole(c, previewId("WeatherLarge"), Kind.WEATHER, SizeF(255f, 361f), d, f, ground), File(dir, "coro-finish-${f.name.lowercase()}.png"))
+            Sample.wet = null
+            Momento.sample = listOf("17:30 · Book club", "Carry on · A Long Read · 9 min left")
             // The picker's previews, one per entry, at its default size
             val m = AppWidgetManager.getInstance(c)
             val previews = File(c.filesDir, "previews").apply { deleteRecursively(); mkdirs() }
@@ -73,7 +90,7 @@ object Matrix {
                 save(onCanvas(bmp), File(previews, "preview_$name.png"))
             }
             showcase(c, File(c.filesDir, "showcase").apply { deleteRecursively(); mkdirs() })
-        } finally { Sample.on = false; Sample.scene = Sample.Scene.USUAL; Momento.sample = null }
+        } finally { Sample.on = false; Sample.scene = Sample.Scene.USUAL; Sample.wet = null; Momento.sample = null }
     }
 
     /**
@@ -91,6 +108,25 @@ object Matrix {
         val ground = Ground.flat(0xFF1B211E.toInt())
         save(whole(c, id, Kind.AGENDA, SizeF(255f, 361f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "agenda.png"))
         save(whole(c, previewId("MonthLarge"), Kind.MONTH, SizeF(255f, 267f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "month.png"))
+    }
+
+    /**
+     * Cielo's real forecast, taken across as the phone takes it (23 Dec 2026, Coro): what the weather widget and
+     * Momento say of it, for the emulator's check that they say what Cielo says.
+     */
+    fun coro(c: Context) {
+        val dir = File(c.filesDir, "coro").apply { deleteRecursively(); mkdirs() }
+        val synced = Unisono.sync(c, fresh = true)
+        val now = System.currentTimeMillis()
+        val h = Weather.forecast(c)?.sky
+        val id = previewId("MomentoWidget")
+        val note = Momento.candidates(c, id, Momento.Reading(emptyList(), null, Kind.MONTH, false), now).firstOrNull { it.key == "rain_coming" }
+        File(dir, "coro.txt").writeText(listOf("synced $synced", "place ${Weather.place(c)?.name}",
+            "widget ${h?.let { Coro.glance(it, now) }?.words}", "gap ${h?.let { x -> Coro.gap(x, now)?.let { Coro.lines(x, it, now).first() } }}",
+            "momento ${note?.text}").joinToString("\n") + "\n")
+        val ground = Ground.flat(0xFF1B211E.toInt())
+        save(whole(c, previewId("WeatherLarge"), Kind.WEATHER, SizeF(255f, 361f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "weather.png"))
+        save(whole(c, previewId("WeatherLarge"), Kind.WEATHER, SizeF(385f, 480f), PREVIEW_DENSITY, Finish.VETRO, ground), File(dir, "weather-main.png"))
     }
 
     /** Ids below −100 stand for picker entries: the painters read the variant from them. */

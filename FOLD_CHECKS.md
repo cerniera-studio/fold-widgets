@@ -6,6 +6,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] The weather widget names Cielo's place and shows the same figures as Cielo
 
+## Coro: the rain's words
+
+- [ ] On a wet day the weather widget says the rain in Cielo's words, and Cielo opened beside it says the same
+- [ ] Momento's rain note gives the same words as the weather widget, never cut off before the hour
+- [ ] On a day of broken rain the large weather widget names the dry gap Cielo names
+
 ## Momento
 
 - [x] Pressing play in Spotify or Poweramp brings the music face

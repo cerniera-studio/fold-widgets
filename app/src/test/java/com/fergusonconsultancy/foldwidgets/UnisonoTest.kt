@@ -68,6 +68,20 @@ class UnisonoTest {
         assertEquals(18, f.aqi)
     }
 
+    /** Coro: Cielo's yesterday is set aside, so the hours start at today's midnight and "now" is found among them. */
+    @Test fun theRainsWordsComeFromTodaysHours() {
+        val j = cielo()
+        val pc = JSONArray((0 until 96).map { if (it == 24 + 16) 60 else 5 })
+        j.getJSONObject("hourly").put("precipitation_probability", pc).put("weather_code", JSONArray((0 until 96).map { 3 }))
+        j.getJSONObject("current").put("weather_code", 3)
+        val at = java.time.LocalDateTime.parse("2026-12-14T13:05").toEpochSecond(java.time.ZoneOffset.UTC) * 1000
+        j.put("fetched", at)
+        val sky = Weather.parse(Unisono.adapt(j)).sky!!
+        assertEquals("2026-12-14T00:00", sky.time.first())
+        assertEquals(13, sky.seenAt)
+        assertEquals("Rain likely from 16:00", Coro.glance(sky, at)?.words)
+    }
+
     @Test fun ownFetchStillReadsFromTheFirstDay() {
         val j = cielo()
         // The widget's own fetch has no yesterday: drop it from every daily series

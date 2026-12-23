@@ -12,7 +12,7 @@ adb logcat -c
 mkdir -p shots
 # Every widget by its own painter over sample content, at the size matrix, and the picker's previews (22 Nov 2026)
 adb shell am start -W -n $PKG/.SettingsActivity --es open matrix >/dev/null
-for i in $(seq 1 90); do adb shell run-as $PKG ls files/matrix.done >/dev/null 2>&1 && break; sleep 2; done
+for i in $(seq 1 240); do adb shell run-as $PKG ls files/matrix.done >/dev/null 2>&1 && break; sleep 2; done
 for d in matrix previews showcase; do
   mkdir -p shots/$d
   for f in $(adb shell run-as $PKG ls files/$d 2>/dev/null | tr -d '\r'); do adb exec-out run-as $PKG cat files/$d/$f > shots/$d/$f; done
@@ -45,6 +45,7 @@ grep -q "Until $(date -u -d @$((T0 + 2*DAY)) +%a) " shots/real/real.txt || { ech
 grep -q "event Declined" shots/real/real.txt && { echo "::error::Campata: a declined event is shown"; REAL=1; }
 [ "$(grep -c 'month span' shots/real/real.txt)" = 1 ] || { echo "::error::Campata: the month draws a declined span"; REAL=1; }
 adb shell pm revoke $PKG android.permission.READ_CALENDAR
+bash .github/coro.sh || REAL=1
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "shot $1"; }
 open() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.SettingsActivity ${1:+--es open $1} >/dev/null; sleep 6; }
 shape() {  # name WxH dpi

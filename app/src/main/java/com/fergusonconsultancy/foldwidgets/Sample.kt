@@ -35,7 +35,46 @@ object Sample {
 
     fun place() = Place("Lisbon", 38.72, -9.14)
 
-    fun forecast(): Forecast {
+    /**
+     * Coro (23 Dec 2026): an invented wet day for the test's pictures, as "now=9;10-11:80,16-19:80" (the
+     * hours not named are 5%), and the clock set to ten past that hour. Null: the usual dry one.
+     */
+    @Volatile var wet: String? = null
+
+    /** The time the painters draw at: a wet day's own hour while one is set, else now. */
+    fun now(): Long {
+        val spec = wet?.takeIf { on } ?: return System.currentTimeMillis()
+        return Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, spec.substringAfter("now=").substringBefore(";").toInt()); set(Calendar.MINUTE, 10)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    private fun wetForecast(spec: String): Forecast {
+        val at = now(); val n = 48
+        val midnight = Calendar.getInstance().apply { timeInMillis = at; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0) }.timeInMillis
+        val chance = IntArray(n) { 5 }
+        spec.substringAfter(";").split(",").forEach { part ->
+            val (span, pc) = part.split(":")
+            for (i in span.substringBefore("-").toInt()..span.substringAfter("-").toInt()) chance[i] = pc.toInt()
+        }
+        val code = IntArray(n) { if (chance[it] >= 50) 61 else 2 }
+        val day = BooleanArray(n) { it % 24 in 8..15 }
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        val offset = java.util.TimeZone.getDefault().getOffset(midnight)
+        val time = List(n) { iso.format(java.util.Date(midnight + offset + it * 3_600_000L)) }
+        val i0 = spec.substringAfter("now=").substringBefore(";").toInt()
+        val sky = Coro.Hours(time, chance, DoubleArray(n) { if (chance[it] >= 50) 0.8 else 0.0 }, code, day, code[i0], i0, offset / 1000, at)
+        val dry = dryForecast()
+        return Forecast(temp = 7.0, code = code[i0], day = day[i0], high = 10.0, low = 3.0,
+            hours = (i0 + 1..i0 + 10).map { Hour("%02d".format(it % 24), 7.0 + it % 3, code[it], day[it], it % 24, chance[it]) }, fetched = at, days = dry.days,
+            feels = dry.feels, humidity = dry.humidity, wind = dry.wind, windDir = dry.windDir, pressure = dry.pressure, uv = dry.uv,
+            visibility = dry.visibility, dew = dry.dew, sky = sky)
+    }
+
+    fun forecast(): Forecast = wet?.let { wetForecast(it) } ?: dryForecast()
+
+    private fun dryForecast(): Forecast {
         val hours = (0 until 8).map { i -> val h = (9 + i) % 24; Hour("$h:00", 7.0 + i % 3, if (i % 3 == 0) 3 else 1, true, h, if (i == 4) 40 else null) }
         val cal = Calendar.getInstance()
         val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
