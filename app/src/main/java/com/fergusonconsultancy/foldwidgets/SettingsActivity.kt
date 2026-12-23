@@ -6,6 +6,10 @@ import com.cerniera.kit.Tier
 import com.cerniera.kit.contrast
 import android.Manifest
 import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.net.Uri
@@ -23,7 +27,12 @@ import android.widget.Toast
  * Settings, applying the doctrine to itself: one main action per row, a permission shows its state
  * and only asks when something is missing, choices you compare are tiles of the thing itself.
  */
-class SettingsActivity : Activity() {
+class SettingsActivity : ComponentActivity() {
+
+    /** Work this page started, dropped when it closes. */
+    private val jobs = Jobs()
+
+    override fun onDestroy() { jobs.cancel(); super.onDestroy() }
 
     private lateinit var column: LinearLayout
     private lateinit var scroller: View
@@ -38,33 +47,34 @@ class SettingsActivity : Activity() {
         super.onCreate(saved)
         com.cerniera.kit.Crash.install(this, "Fold Widgets")
         if (com.cerniera.kit.Crash.show(this, "Fold Widgets")) return
-        window.statusBarColor = Palette.GROUND
-        window.navigationBarColor = Palette.GROUND
+        edgeToEdge()
         val (scroll, col) = screen()
         column = col
         scroller = scroll
-        saved?.let { query = it.getString("query").orEmpty(); scrollTo = it.getInt("scroll", -1) }
+        saved?.let { pendingImageKey = it.getString("imageKey"); query = it.getString("query").orEmpty(); scrollTo = it.getInt("scroll", -1) }
         setContentView(scroll)
         // Debug builds only: every widget drawn as held upright and turned sideways, for the launch test
         if (intent.getStringExtra("open") == "preview" && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) preview = true
         // Debug builds only: the size matrix and the picker's previews, written to files for the test (22 Nov 2026)
-        if (intent.getStringExtra("open") == "matrix" && debuggable) Thread {
-            runCatching { Matrix.render(this) }.onFailure { android.util.Log.e("FoldWidgets", "matrix", it) }
-            java.io.File(filesDir, "matrix.done").writeText("1")
-        }.start()
+        if (intent.getStringExtra("open") == "matrix" && debuggable) test("matrix") { Matrix.render(it) }
         // Debug builds only: what is read from the phone's real calendar (19 Dec 2026, Campata)
-        if (intent.getStringExtra("open") == "real" && debuggable) Thread {
-            runCatching { Matrix.real(this) }.onFailure { android.util.Log.e("FoldWidgets", "real", it) }
-            java.io.File(filesDir, "real.done").writeText("1")
-        }.start()
+        if (intent.getStringExtra("open") == "real" && debuggable) test("real") { Matrix.real(it) }
         // Debug builds only: Cielo's real forecast, in the widgets' words (23 Dec 2026, Coro)
-        if (intent.getStringExtra("open") == "coro" && debuggable) Thread {
-            runCatching { Matrix.coro(this) }.onFailure { android.util.Log.e("FoldWidgets", "coro", it) }
-            java.io.File(filesDir, "coro.done").writeText("1")
-        }.start()
+        if (intent.getStringExtra("open") == "coro" && debuggable) test("coro") { Matrix.coro(it) }
+        // Debug builds only: the notice shown before Android asks for location all the time
+        if (saved == null && intent.getStringExtra("open") == "location" && debuggable) locationNotice {}
         // Debug builds only, for the windows test: --es search <words> fills the weather search once,
         // as if typed (only on a fresh start, so a rebuild can't simply put it back)
         if (saved == null && debuggable) intent.getStringExtra("search")?.let { query = it; intent.removeExtra("search") }
+    }
+
+    /** Debug builds only: a drawing run for the emulator tests, which wait for its .done file. */
+    private fun test(name: String, run: (android.content.Context) -> Unit) {
+        val app = applicationContext
+        jobs.run({
+            runCatching { run(app) }.onFailure { android.util.Log.e("FoldWidgets", name, it) }
+            java.io.File(app.filesDir, "$name.done").writeText("1")
+        })
     }
 
     private val debuggable get() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -136,7 +146,7 @@ class SettingsActivity : Activity() {
                 if (Unisono.sync(this, fresh = true)) {
                     Widgets.renderAll(this, Kind.WEATHER); Widgets.renderAll(this, Kind.MOMENTO)
                     val after = Unisono.place(this)?.let { "${it.name}|${it.lat}|${it.lon}" }
-                    if (after != before) runOnUiThread { if (!isFinishing && !preview) build() }
+                    if (after != before) runOnUiThread { if (!isFinishing && !isDestroyed && !preview) build() }
                 }
             }
         }
@@ -147,6 +157,7 @@ class SettingsActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("query", query)
+        out.putString("imageKey", pendingImageKey)
         if (::scroller.isInitialized) out.putInt("scroll", scroller.scrollY)
     }
 
@@ -166,8 +177,9 @@ class SettingsActivity : Activity() {
         // ---- Access (29 Nov 2026): only what is missing. When everything is allowed it isn't shown.
         val music = Media.allowed(this)
         val cal = Agenda.allowed(this)
-        val wall = Backdrop.canReadWallpaper()
-        val live = LiveService.enabled(this)
+        // Google Play's version has neither all-files access nor live mode, so it never asks for them
+        val wall = !LiveMode.AVAILABLE || Backdrop.canReadWallpaper()
+        val live = !LiveMode.AVAILABLE || LiveMode.enabled(this)
         if (!music || !cal || !wall || !live) {
             order.at("Access", Tier.ACCESS)
             column.addView(eyebrow("Access"))
@@ -222,6 +234,7 @@ class SettingsActivity : Activity() {
             for ((key, name) in listOf("image_cover" to "Cover screen image", "image_main" to "Main screen image")) {
                 val set = Prefs.of(this@SettingsActivity).getString(key, null) != null
                 addView(row(name, if (set) "Your own image is used behind the glass on this screen"
+                    else if (!LiveMode.AVAILABLE) "The glass takes your wallpaper's colours. Choose the image you use as this screen's wallpaper and it shows through the glass itself."
                     else "Uses the system wallpaper. If the glass shows the wrong picture here, choose the same image you use as this screen's wallpaper.",
                     if (set) button("Clear", primary = false) { Prefs.of(this@SettingsActivity).edit().remove(key).apply(); Backdrop.invalidate(); Look.changed(this@SettingsActivity); build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) } }
                     else button("Choose", primary = false) { pickImage(key) }))
@@ -381,7 +394,7 @@ class SettingsActivity : Activity() {
 
         // ---- Partenza (24 Nov 2026): leave by, hosted here for the family
         order.at("Partenza", Tier.FAMILY)
-        partenzaSection(column) { build() }
+        partenzaSection(column, jobs) { build() }
 
         // ---- Copertina (26 Nov 2026): the sleeve's colours, shared with Solco
         order.at("Copertina", Tier.FAMILY)
@@ -450,30 +463,28 @@ class SettingsActivity : Activity() {
         if (name.isBlank()) return
         into.removeAllViews()
         into.addView(label("Searching…", 13f, Palette.MUTED).apply { setPadding(px(4), px(8), 0, px(8)) })
-        Thread {
-            val found = runCatching { Weather.search(name.trim()) }
-            runOnUiThread {
+        jobs.run({ Weather.search(name.trim()) }) { found ->
                 into.removeAllViews()
                 val list = found.getOrNull()
                 if (list.isNullOrEmpty()) {
                     into.addView(label(if (found.isFailure) "Couldn't reach Open-Meteo. Check the connection." else "No places called $name", 13f, Palette.MUTED)
                         .apply { setPadding(px(4), px(8), 0, px(8)) })
-                    return@runOnUiThread
+                    return@run
                 }
                 list.forEach { p ->
                     into.addView(row(p.name, p.detail, button("Use", primary = false) { choose(p) }))
                 }
-            }
-        }.start()
+        }
     }
 
     private fun choose(p: Place) {
         Weather.setPlace(this, p)
         RefreshJob.schedule(this)
-        Thread {
-            runCatching { Weather.refresh(this) }
-            Widgets.renderAll(this, Kind.WEATHER)
-        }.start()
+        val app = applicationContext
+        jobs.run({
+            runCatching { Weather.refresh(app) }
+            Widgets.renderAll(app, Kind.WEATHER)
+        })
         build()
     }
 
@@ -481,48 +492,42 @@ class SettingsActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2); return
         }
-        Thread {
-            val here = Weather.here(this)
-            // Name the spot by the nearest town Open-Meteo knows
-            val named = here?.let { h ->
-                runCatching { reverseName(h) }.getOrNull()?.let { Place(it, h.lat, h.lon) } ?: Place("Here", h.lat, h.lon)
+        val app = applicationContext
+        jobs.run({
+            Weather.here(app)?.let { h ->
+                runCatching { Weather.reverseName(app, h) }.getOrNull()?.let { Place(it, h.lat, h.lon) } ?: Place("Here", h.lat, h.lon)
             }
-            runOnUiThread {
-                if (named == null) Toast.makeText(this, "No recent location. Open Maps once, then try again.", Toast.LENGTH_LONG).show()
-                else choose(named)
-            }
-        }.start()
-    }
-
-    /**
-     * Open-Meteo's geocoder searches by name only, so the spot is named from the phone's own
-     * geocoder when it has one.
-     */
-    private fun reverseName(p: Place): String? {
-        @Suppress("DEPRECATION")
-        val list = android.location.Geocoder(this).getFromLocation(p.lat, p.lon, 1)
-        return list?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
+        }) { found ->
+            val named = found.getOrNull()
+            if (named == null) Toast.makeText(this, "No recent location. Open Maps once, then try again.", Toast.LENGTH_LONG).show()
+            else choose(named)
+        }
     }
 
     private fun pickImage(key: String) {
         pendingImageKey = key
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 10)
+        picker.launch(arrayOf("image/*"))
     }
 
+    /** Which screen's image is being chosen: kept across a turn or fold while the picker is open. */
     private var pendingImageKey: String? = null
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val key = pendingImageKey
-        if (requestCode == 10 && resultCode == RESULT_OK && uri != null && key != null) {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            Prefs.of(this).edit().putString(key, uri.toString()).apply()
-            Backdrop.invalidate()
-            Look.changed(this)
-            Widgets.later { Widgets.renderAll(this) }
+        pendingImageKey = null
+        if (uri == null || key == null) return@registerForActivityResult
+        // Without lasting access the glass would lose the picture at the next restart, so say so now
+        val kept = runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            .onFailure { android.util.Log.w("FoldWidgets", "image", it) }.isSuccess
+        if (!kept) {
+            Toast.makeText(this, "That app doesn't let the picture be kept. Save it to the phone, then choose it from there.", Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
         }
+        Prefs.of(this).edit().putString(key, uri.toString()).apply()
+        Backdrop.invalidate()
+        Look.changed(this)
+        build()
+        Widgets.later { Widgets.renderAll(this) }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -536,14 +541,15 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
-        const val NOTES =
+        val NOTES =
             "Each widget is drawn at its exact size, so the type, artwork and controls scale as you resize it. " +
             "The small and large defaults match the two widgets on your cover screen.\n\n" +
             "The adaptive finishes read what is behind each widget in a grid of zones, as the taskbar reads the screen: dark over light, " +
             "light over dark, with a trace of the colour beneath. Legibility comes first: each zone is checked at its lightest and darkest, " +
             "not its average, and if the type would not reach a contrast of 7 to 1 the finish flips, or its glass thickens just enough. A launcher never tells a widget where it sits, so each one learns it from two of " +
-            "your taps, or from Live mode. Until then it reads the wallpaper's overall colour.\n\n" +
-            "The glass is the wallpaper itself, thickened. Cristallo is clear: near its rim it bends in what lies just beyond the edge, " +
+            "your taps" + (if (LiveMode.AVAILABLE) ", or from Live mode" else "") + ". Until then it reads the wallpaper's overall colour.\n\n" +
+            (if (LiveMode.AVAILABLE) "The glass is the wallpaper itself, thickened. " else "The glass is your wallpaper, thickened: its colours, or the image itself once you choose it under Glass. ") +
+            "Cristallo is clear: near its rim it bends in what lies just beyond the edge, " +
             "as a curved edge bends light. Vetro is frosted and takes the wallpaper's colour. Goccia is a drop of water: its middle magnifies " +
             "a touch, and its wide, rounded rim draws in what lies beyond the edge, so the wallpaper bends as it nears the border. " +
             "Cristallo and Vetro carry one highlight at the upper left; Goccia's light runs right round its rim and returns faintly at the " +
@@ -554,11 +560,17 @@ class SettingsActivity : Activity() {
     }
 }
 
+/** The page runs under the system bars, whose icons stay light on the dark ground; screen() keeps its content clear of them. */
+private fun ComponentActivity.edgeToEdge() {
+    val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+    enableEdgeToEdge(clear, clear)
+}
+
 /**
  * Opened by the launcher when a widget is placed or reconfigured: that widget's own finish.
  * Placing works without it too, wearing the default.
  */
-class ConfigureActivity : Activity() {
+class ConfigureActivity : ComponentActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         com.cerniera.kit.Crash.install(this, "Fold Widgets")
@@ -566,8 +578,7 @@ class ConfigureActivity : Activity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         // Leaving without a choice keeps the widget, wearing whatever it wore
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-        window.statusBarColor = Palette.GROUND
-        window.navigationBarColor = Palette.GROUND
+        edgeToEdge()
         val (scroll, column) = screen()
         column.addView(label("This widget", 32f, Palette.IVORY, display = true))
         Widgets.kindOf(this, id)?.let { k -> column.addView(label(Widgets.describe(this, id, k), 14f, Palette.CHAMPAGNE, 500).apply { setPadding(0, px(6), 0, 0) }) }

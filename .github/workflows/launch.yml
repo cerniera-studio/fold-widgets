@@ -38,7 +38,7 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleSideloadDebug --no-daemon
 
       - name: Enable KVM
         run: |

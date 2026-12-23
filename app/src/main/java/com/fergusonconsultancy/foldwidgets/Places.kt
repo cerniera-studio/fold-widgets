@@ -47,7 +47,7 @@ object Places {
 
     /** The places last told for every screen size, or none while Live mode is off. */
     fun cursor(c: Context): Cursor {
-        val live = LiveService.enabled(c)
+        val live = LiveMode.enabled(c)
         val out = MatrixCursor(arrayOf("left", "top", "width", "height", "screen_w", "screen_h", "package"))
         out.extras = Bundle().apply { putBoolean("live", live) }
         if (!live) return out

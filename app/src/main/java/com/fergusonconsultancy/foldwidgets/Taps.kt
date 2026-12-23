@@ -43,6 +43,8 @@ class TapActivity : Activity() {
         @Suppress("DEPRECATION")
         val fallback = intent.getParcelableExtra<Intent>(Widgets.EXTRA_FALLBACK)
         for (each in listOfNotNull(target, fallback)) {
+            // The launcher passes these intents through, so only what a widget really opens is opened
+            if (!TapRules.allowed(this, each)) { android.util.Log.w("FoldWidgets", "tap refused: ${each.action} ${each.component}"); continue }
             val started = runCatching { startActivity(each.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             if (started.isSuccess) return
         }
