@@ -55,6 +55,9 @@ else
       # Why it went: its own end, or the phone taking it (23 Dec 2026)
       adb logcat -b events,system,main -d | grep -E "$PKG|lowmemorykiller|lmkd|am_kill|am_proc_died" | tail -40
       adb shell dumpsys activity exit-info "$PKG" | head -40
+      # An ANR: what the main thread was doing
+      adb root >/dev/null 2>&1; adb wait-for-device; sleep 2
+      adb shell 'f=$(ls -t /data/anr/* 2>/dev/null | head -1); [ -n "$f" ] && cat $f' | grep -A45 '^"main"' | head -60
     else say "::notice::$LABEL on Android 16: opens, $1"
     fi
   done
