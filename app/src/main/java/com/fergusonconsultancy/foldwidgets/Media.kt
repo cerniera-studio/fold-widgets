@@ -36,11 +36,29 @@ class NowPlaying(
     val actions: Long,
     val open: PendingIntent?,
 ) {
-    /** How far through, 0 to 1, carried forward from the player's last report at its speed. */
-    fun progress(): Float {
-        if (duration <= 0) return 0f
-        val pos = if (playing && updated > 0) position + ((SystemClock.elapsedRealtime() - updated) * speed).toLong() else position
-        return (pos.toFloat() / duration).coerceIn(0f, 1f)
+    /** Where the track is now, in ms, carried forward from the player's last report at its speed. */
+    fun at(): Long = (if (playing && updated > 0) position + ((SystemClock.elapsedRealtime() - updated) * speed).toLong() else position)
+        .coerceIn(0L, if (duration > 0) duration else Long.MAX_VALUE)
+
+    /** How far through, 0 to 1. */
+    fun progress(): Float = if (duration <= 0) 0f else (at().toFloat() / duration).coerceIn(0f, 1f)
+
+    // The track's times in words, for the larger layouts (24 Dec 2026)
+    fun length() = clock(duration)
+    fun done() = clock(at())
+    fun left() = clock(duration - at() / 1000 * 1000)
+    fun played() = "${(progress() * 100).toInt()}%"
+
+    /** Whether the player takes a skip now. One that never says what it takes is believed to. */
+    val canPrevious get() = actions == 0L || actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L
+    val canNext get() = actions == 0L || actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L
+
+    companion object {
+        /** 4:07, or 1:02:09 for an hour and more. */
+        fun clock(ms: Long): String {
+            val t = (ms / 1000).coerceAtLeast(0)
+            return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
+        }
     }
 }
 
@@ -50,7 +68,7 @@ class NowPlaying(
  * paused; among equals, the most recently active wins.
  */
 object Media {
-    enum class Control { TOGGLE }
+    enum class Control { TOGGLE, PREVIOUS, NEXT }
 
     private fun component(c: Context) = ComponentName(c, MediaListener::class.java)
 
@@ -223,9 +241,11 @@ object Media {
 
     fun control(c: Context, what: Control) {
         val ctl = pick(followedControllers(c))
-        if (ctl == null) { start(c); return }
+        if (ctl == null) { if (what == Control.TOGGLE) start(c); return }
         val t = ctl.transportControls
         when (what) {
+            Control.PREVIOUS -> t.skipToPrevious()
+            Control.NEXT -> t.skipToNext()
             Control.TOGGLE -> if (active(ctl.playbackState?.state)) t.pause() else t.play()
         }
     }

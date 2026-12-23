@@ -30,10 +30,13 @@ object Sample {
 
     fun music(c: Context): NowPlaying = NowPlaying(
         pkg = c.packageName, app = "Player", icon = null,
-        title = "Evening Light", artist = "The Quiet Hours", album = "Long Shadows", art = artwork(), accent = 0xFFE0A77A.toInt(),
+        title = if (long) "The Midnight Organ Fight" else "Evening Light", artist = if (long) "Frightened Rabbit" else "The Quiet Hours", album = if (long) "Quietly Now!" else "Long Shadows", art = artwork(), accent = 0xFFE0A77A.toInt(),
         playing = false, position = 84_000L, updated = 0L, speed = 1f, duration = 240_000L, actions = 0L, open = null)
 
-    fun place() = Place("Lisbon", 38.72, -9.14)
+    /** Longer words than the usual samples', for the pictures that prove nothing is cut (24 Dec 2026). */
+    @Volatile var long = false
+
+    fun place() = if (long) Place("West Yorkshire", 53.8, -1.55) else Place("Lisbon", 38.72, -9.14)
 
     /**
      * Coro (23 Dec 2026): an invented wet day for the test's pictures, as "now=9;10-11:80,16-19:80" (the
@@ -66,7 +69,7 @@ object Sample {
         val i0 = spec.substringAfter("now=").substringBefore(";").toInt()
         val sky = Coro.Hours(time, chance, DoubleArray(n) { if (chance[it] >= 50) 0.8 else 0.0 }, code, day, code[i0], i0, offset / 1000, at)
         val dry = dryForecast()
-        return Forecast(temp = 7.0, code = code[i0], day = day[i0], high = 10.0, low = 3.0,
+        return Forecast(temp = if (long) 13.0 else 7.0, code = code[i0], day = day[i0], high = 10.0, low = 3.0,
             hours = (i0 + 1..i0 + 10).map { Hour("%02d".format(it % 24), 7.0 + it % 3, code[it], day[it], it % 24, chance[it]) }, fetched = at, days = dry.days,
             feels = dry.feels, humidity = dry.humidity, wind = dry.wind, windDir = dry.windDir, pressure = dry.pressure, uv = dry.uv,
             visibility = dry.visibility, dew = dry.dew,
@@ -79,7 +82,7 @@ object Sample {
         val hours = (0 until 8).map { i -> val h = (9 + i) % 24; Hour("$h:00", 7.0 + i % 3, if (i % 3 == 0) 3 else 1, true, h, if (i == 4) 40 else null) }
         val cal = Calendar.getInstance()
         val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-        val days = (0 until 8).map { i -> val d = f.format(cal.time); cal.add(Calendar.DAY_OF_YEAR, 1); Day(d, listOf(1, 3, 61, 2, 0, 3, 80, 1)[i], 9.0 + i % 4, 2.0 + i % 3, if (i % 3 == 2) 60 else null) }
+        val days = (0 until 8).map { i -> val d = f.format(cal.time); cal.add(Calendar.DAY_OF_YEAR, 1); Day(d, listOf(1, 3, 61, 2, 0, 3, 80, 1)[i], 9.0 + i % 4, 2.0 + i % 3, if (i % 3 == 2) (if (long) 76 else 60) else null) }
         return Forecast(temp = 8.0, code = 2, day = true, high = 10.0, low = 3.0, hours = hours, fetched = System.currentTimeMillis(), days = days,
             feels = 5.0, humidity = 81, wind = 12.0, windDir = 240, pressure = 1012.0, uv = 0.0, visibility = 18000.0, dew = 4.0,
             sunrise = "2026-12-23T08:05", sunset = "2026-12-23T15:54", nextSunrise = "2026-12-24T08:05", aqi = 45, pollen = "Grass" to 0.0)
@@ -92,15 +95,16 @@ object Sample {
     fun agenda(): List<Occurrence> {
         val today = Calendar.getInstance()
         fun at(dayOffset: Int, h: Int, m: Int) = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset); set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) }
+        fun whose(colour: Int) = when (colour) { 0xFF3E9C6A.toInt() -> "Work"; 0xFFD9A441.toInt() -> "Personal"; 0xFFD7262E.toInt() -> "Sport"; else -> "Family" }
         fun ev(id: Long, title: String, d: Int, h: Int, m: Int, mins: Int, colour: Int, place: String = "", allDay: Boolean = false): Occurrence {
             val b = at(d, h, m)
-            return Occurrence(id, title, b.timeInMillis, b.timeInMillis + mins * 60_000L, allDay, colour, Agenda.dayKey(b), place)
+            return Occurrence(id, title, b.timeInMillis, b.timeInMillis + mins * 60_000L, allDay, colour, Agenda.dayKey(b), place, source = whose(colour))
         }
         /** Something lasting [days] days from [d]; all day unless it starts at an hour. */
         fun span(id: Long, title: String, d: Int, days: Int, colour: Int, from: Int = -1): Occurrence {
             val b = at(d, maxOf(from, 0), 0); val e = at(d + days - 1, 17, 0)
             val first = Agenda.dayKey(b)
-            return Occurrence(id, title, b.timeInMillis, e.timeInMillis, from < 0, colour, maxOf(first, Agenda.dayKey(today)), "", -1L, first, Agenda.dayKey(e), true)
+            return Occurrence(id, title, b.timeInMillis, e.timeInMillis, from < 0, colour, maxOf(first, Agenda.dayKey(today)), "", -1L, first, Agenda.dayKey(e), true, whose(colour))
         }
         val green = 0xFF3E9C6A.toInt(); val gold = 0xFFD9A441.toInt(); val red = 0xFFD7262E.toInt()
         val blue = 0xFF5C8FD6.toInt()

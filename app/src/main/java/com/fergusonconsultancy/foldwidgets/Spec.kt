@@ -8,6 +8,8 @@ enum class SizeClass {
     STRIP_NARROW,
     /** 4x1 to 6x1. */
     STRIP_WIDE,
+    /** One column, two rows or more: the cover screen turned on its side, and 1xN. Nothing stands side by side. */
+    TALL_SLIVER,
     /** Two columns, three rows or more. */
     TALL_COLUMN,
     /** Wide and tall enough for two columns side by side. */
@@ -22,6 +24,7 @@ enum class SizeClass {
             w < 140f && h < 140f -> MICRO
             h < 125f && w < 290f -> STRIP_NARROW
             h < 145f && w >= 290f && w / h >= 2f -> STRIP_WIDE
+            w < 145f && h >= 140f -> TALL_SLIVER
             w < 245f && h >= 260f -> TALL_COLUMN
             w >= 400f && h >= 210f && w / h >= 1.25f -> CANVAS_SPLIT
             w >= 245f && h >= 220f -> CANVAS_STACKED
@@ -44,7 +47,9 @@ class Spec(val w: Float, val h: Float, private val k: Float = 1f) {
     val strip get() = size == SizeClass.STRIP_NARROW || size == SizeClass.STRIP_WIDE
 
     companion object {
-        fun inset(w: Float, h: Float) = (minOf(w, h) * 0.065f).coerceIn(10f, 20f)
+        /** A sliver's margin is its own, taken from its width: every dp across counts there. */
+        fun inset(w: Float, h: Float) = if (SizeClass.of(w, h) == SizeClass.TALL_SLIVER) (w * 0.09f).coerceIn(8f, 11f)
+            else (minOf(w, h) * 0.065f).coerceIn(10f, 20f)
         /** For a surface already measured in units [k] times larger. */
         fun of(s: com.cerniera.kit.Surface, k: Float = 1f) = Spec(s.w * k, s.h * k, k)
     }

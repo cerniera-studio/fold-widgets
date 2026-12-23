@@ -118,13 +118,13 @@ class MediaListener : android.service.notification.NotificationListenerService()
     private val tick = object : Runnable {
         override fun run() {
             if (!getSystemService(PowerManager::class.java).isInteractive) return
-            val ids = Widgets.ids(this@MediaListener, Kind.MUSIC)
+            // A Momento showing the music moves too (24 Dec 2026): its line had stood still between redraws
+            val ids = Widgets.playing(this@MediaListener)
             if (ids.isEmpty()) return
             Widgets.later {
                 val np = Media.now(this@MediaListener)
                 if (np != null && np.playing && np.duration > 0) {
-                    val v = np.progress()
-                    ids.forEach { Widgets.nudge(this@MediaListener, it, v) }
+                    ids.forEach { Widgets.nudge(this@MediaListener, it, np) }
                     main.postDelayed(this, 1000)
                 }
             }

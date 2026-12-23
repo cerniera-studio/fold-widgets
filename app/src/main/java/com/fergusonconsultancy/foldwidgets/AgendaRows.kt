@@ -33,7 +33,8 @@ class AgendaRows : RemoteViewsService() {
         override fun onCreate() {}
         override fun onDestroy() {}
         override fun onDataSetChanged() {
-            rows = AgendaPainter.rows(c, id)
+            val size = Widgets.reportedSize(c, id)
+            rows = AgendaPainter.listed(c, id, if (w > 0f) w else size.width, if (faceH > 0f) faceH else if (h > 0f) h else size.height)
         }
         override fun getCount() = rows.size
         override fun getViewTypeCount() = 1

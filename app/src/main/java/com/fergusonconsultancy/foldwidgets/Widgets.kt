@@ -36,13 +36,32 @@ class Hit(val rect: RectF, val act: Act, val label: String)
 /** The progress line, in dp inside the widget, with its value from 0 to 1. */
 class Line(val rect: RectF, val value: Float, val track: Int, val fill: Int)
 
+/**
+ * A few characters that move while a track plays (24 Dec 2026): the time gone, the time left, how much is
+ * played. Each is a little picture of its own over the widget's, in the pack's type, so a second passing
+ * sends a few kilobytes and the widget itself is never redrawn. [align]: -1 left, 0 middle, 1 right.
+ */
+class Live(val rect: RectF, val what: What, val size: Float, val colour: Int, val align: Int, val weight: Int = 500) {
+    enum class What { DONE, LEFT, PLAYED }
+    fun text(np: NowPlaying) = when (what) { What.DONE -> np.done(); What.LEFT -> np.left(); What.PLAYED -> np.played() }
+    /** Drawn on [cv], whose origin is the rectangle's own corner. */
+    fun draw(c: Context, cv: Canvas, np: NowPlaying) {
+        val t = text(np); val p = c.ink(size, colour, weight)
+        // Figures of one width, so the time doesn't shiver as it counts
+        p.fontFeatureSettings = "tnum"
+        val w = p.measureText(t)
+        val x = when (align) { -1 -> 0f; 0 -> (rect.width() - w) / 2; else -> rect.width() - w }
+        cv.drawText(t, x, rect.height() / 2 + capHeight(p) / 2, p)
+    }
+}
+
 /** What a painter leaves besides the picture: where touches go, and the line if there is one. */
 /** [listTop]: where a scrolling list of rows begins, in dp, for widgets whose content scrolls (agenda). */
 /** [listBottom]: where that list ends, when something is drawn beneath it (Momento's notes); -1 for the foot. */
 /** [listScale] and [listFaceH]: the scale the list's rows are drawn at, and the height of the face they belong to (22 Nov 2026:
  *  Momento's agenda face, drawn above its notes, had set its date at one scale while its rows took another). */
 class Scene(val hits: List<Hit>, val line: Line? = null, val listTop: Float = -1f, val listBottom: Float = -1f,
-            val listScale: Float = 1f, val listFaceH: Float = -1f)
+            val listScale: Float = 1f, val listFaceH: Float = -1f, val live: List<Live> = emptyList())
 
 /** Paints one kind of widget on a canvas measured in dp, over its finish, composed for its [Spec]. */
 interface Painter {
@@ -63,7 +82,7 @@ enum class Kind(val painter: Painter) {
      */
     fun scaleFor(w: Float, h: Float): Float = when (this) {
         // The family's one scale (Kit Grammar, 22 Nov 2026): 1 to a short side of 240 dp, then up to 1.5
-        AGENDA -> com.cerniera.kit.Grammar.scale(w, h)
+        AGENDA -> if (AgendaPainter.diary(w, h)) AgendaPainter.diaryScale(w, h) else com.cerniera.kit.Grammar.scale(w, h)
         else -> 1f
     }
 }
@@ -424,6 +443,14 @@ object Widgets {
             rv.setColorStateList(R.id.progress, "setProgressTintList", ColorStateList.valueOf(line.fill))
             rv.setColorStateList(R.id.progress, "setProgressBackgroundTintList", ColorStateList.valueOf(line.track))
         }
+        // The times that move: hidden until there is one to show
+        val np = if (scene.live.isEmpty()) null else Media.now(c)
+        LIVE.forEachIndexed { i, viewId ->
+            val t = scene.live.getOrNull(i)
+            if (t == null || np == null || listed) rv.setViewVisibility(viewId, View.GONE)
+            else { place(rv, viewId, t.rect); rv.setViewVisibility(viewId, View.VISIBLE); rv.setImageViewBitmap(viewId, moment(c, t, np, l.density)) }
+        }
+        if (isNow) moving[id] = if (line != null && !listed) Moving(scene.live, l.density) else null
         if (isNow) {
             // What was reported, what was measured and what was drawn, for the settings screen
             val seat = Backdrop.seat(c, id)
@@ -447,10 +474,27 @@ object Widgets {
         rv.setViewLayoutMargin(viewId, RemoteViews.MARGIN_TOP, 0f, px)
     }
 
-    /** Moves the progress line without redrawing the picture: cheap enough to do every second. */
-    fun nudge(c: Context, id: Int, value: Float) {
+    private val LIVE = intArrayOf(R.id.live0, R.id.live1, R.id.live2, R.id.live3)
+
+    /** What moves on each widget as last drawn: its line, and any times. */
+    private class Moving(val live: List<Live>, val density: Float)
+    private val moving = object { val map = java.util.concurrent.ConcurrentHashMap<Int, Moving>()
+        operator fun get(id: Int) = map[id]
+        operator fun set(id: Int, m: Moving?) { if (m == null) map.remove(id) else map[id] = m } }
+
+    /** The widgets with something that moves as a track plays: the music widgets, and a Momento showing the music. */
+    fun playing(c: Context): List<Int> { val placed = (ids(c, Kind.MUSIC) + ids(c, Kind.MOMENTO)).toSet(); return moving.map.keys.filter { it in placed } }
+
+    private fun moment(c: Context, t: Live, np: NowPlaying, d: Float): Bitmap =
+        Bitmap.createBitmap(Math.round(t.rect.width() * d).coerceAtLeast(1), Math.round(t.rect.height() * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+            it.density = Math.round(d * 160f); t.draw(c, Canvas(it).apply { scale(d, d) }, np) }
+
+    /** Moves the progress line and the times without redrawing the picture: cheap enough to do every second. */
+    fun nudge(c: Context, id: Int, np: NowPlaying) {
+        val m = moving[id] ?: return
         val rv = RemoteViews(c.packageName, R.layout.widget)
-        rv.setProgressBar(R.id.progress, 1000, (value.coerceIn(0f, 1f) * 1000).toInt(), false)
+        rv.setProgressBar(R.id.progress, 1000, (np.progress() * 1000).toInt(), false)
+        m.live.take(LIVE.size).forEachIndexed { i, t -> rv.setImageViewBitmap(LIVE[i], moment(c, t, np, m.density)) }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, rv)
     }
 
@@ -483,6 +527,9 @@ object Widgets {
     /** A widget's picture in two layers: the finish alone, and everything painted on it. */
     class Layers(val finish: Bitmap, val content: Bitmap, val scene: Scene, val density: Float)
 
+    /** How a picture's canvas is made: the size test swaps in one that notes every word drawn (Matrix). */
+    @Volatile var canvasOf: (Bitmap) -> Canvas = { Canvas(it) }
+
     fun layers(c: Context, id: Int, kind: Kind, frame: Frame, finish: Finish, ground: Ground): Layers {
         val (d, px, py) = drawn(frame)
         val size = SizeF(px / d, py / d)
@@ -490,7 +537,7 @@ object Widgets {
         val back = Bitmap.createBitmap(px, py, Bitmap.Config.ARGB_8888)
         surface.paint(Canvas(back).apply { scale(d, d) })
         val front = Bitmap.createBitmap(px, py, Bitmap.Config.ARGB_8888)
-        val scene = paintFace(c, id, kind, Canvas(front).apply { scale(d, d) }, surface)
+        val scene = paintFace(c, id, kind, canvasOf(front).apply { scale(d, d) }, surface)
         return Layers(back, front, scene, d)
     }
 
@@ -514,7 +561,7 @@ object Widgets {
         return Scene(inner.hits.map { Hit(it.rect.up(), it.act, it.label) },
             inner.line?.let { Line(it.rect.up(), it.value, it.track, it.fill) },
             if (inner.listTop >= 0f) inner.listTop * k else -1f,
-            if (inner.listBottom >= 0f) inner.listBottom * k else -1f, k, surface.h)
+            if (inner.listBottom >= 0f) inner.listBottom * k else -1f, k, surface.h, inner.live)
     }
 
     private fun place(rv: RemoteViews, viewId: Int, r: RectF) {

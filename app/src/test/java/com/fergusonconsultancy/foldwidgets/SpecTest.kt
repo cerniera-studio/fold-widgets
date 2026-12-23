@@ -14,10 +14,27 @@ class SpecTest {
         assertEquals(SizeClass.MICRO, of(86, 86)); assertEquals(SizeClass.MICRO, of(110, 110))
         assertEquals(SizeClass.STRIP_NARROW, of(177, 86)); assertEquals(SizeClass.STRIP_NARROW, of(255, 86))
         assertEquals(SizeClass.STRIP_WIDE, of(300, 120)); assertEquals(SizeClass.STRIP_WIDE, of(480, 120))
-        assertEquals(SizeClass.TALL_COLUMN, of(128, 267)); assertEquals(SizeClass.TALL_COLUMN, of(177, 620))
+        assertEquals(SizeClass.TALL_COLUMN, of(196, 472)); assertEquals(SizeClass.TALL_COLUMN, of(177, 620))
         assertEquals(SizeClass.CANVAS_SPLIT, of(420, 260)); assertEquals(SizeClass.CANVAS_SPLIT, of(560, 300))
         assertEquals(SizeClass.CANVAS_STACKED, of(255, 267)); assertEquals(SizeClass.CANVAS_STACKED, of(385, 480))
         assertEquals(SizeClass.SQUARE, of(192, 164)); assertEquals(SizeClass.SQUARE, of(255, 164)); assertEquals(SizeClass.SQUARE, of(177, 226))
+    }
+
+    /** The cover on its side: one column, whatever its height, is never taken for a wider shape (24 Dec 2026). */
+    @Test fun oneColumnIsASliver() {
+        for (w in 60..144) for (h in 145..700 step 5) assertEquals("$w x $h", SizeClass.TALL_SLIVER, SizeClass.of(w.toFloat(), h.toFloat()))
+        assertEquals(8f, Spec(72f, 360f).pad, 0.01f); assertEquals(8.64f, Spec(96f, 380f).pad, 0.01f); assertEquals(11f, Spec(140f, 380f).pad, 0.01f)
+        // A sliver opens evenly to its foot, and never past it
+        for (room in 120..500 step 7) {
+            val used = { f: Float -> 60f * f + 30f }
+            val (f, side) = Sliver.open(used, room.toFloat(), 2, 1.45f, 9f, 18f)
+            assertTrue(f in 1f..1.45f && side >= 9f && used(f) + 4 * side <= room + 0.5f || room < 126)
+        }
+    }
+
+    /** A track's times as the larger music widgets set them. */
+    @Test fun timesRead() {
+        assertEquals("4:07", NowPlaying.clock(247_900)); assertEquals("0:00", NowPlaying.clock(-5)); assertEquals("1:02:09", NowPlaying.clock(3_729_000))
     }
 
     @Test fun oneMargin() {

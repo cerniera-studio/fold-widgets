@@ -29,6 +29,7 @@ object MonthPainter : Painter {
     override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene {
         val open = Agenda.openDay(c, System.currentTimeMillis())
         val scene = Scene(listOf(Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = open), "Open calendar")))
+        if (spec.size == SizeClass.TALL_SLIVER) { rail(c, canvas, s, spec); return scene }
         // Turned sideways (12 Nov), a month too short for its grid keeps its week rather than shrinking
         // to today alone: the month's name, then this week, Monday first, today a filled disc
         if (spec.strip && s.h < 125f && s.w >= 200f) { week(c, canvas, s, spec); return scene }
@@ -165,7 +166,63 @@ object MonthPainter : Painter {
         }
     }
 
-    /** The vital thing alone: today's number in Italiana, its weekday beneath. */
+    /**
+     * One column wide (24 Dec 2026): seven columns of days in 60 dp were unreadable. This week stands as a
+     * rail instead, Monday at the top, today a filled disc; a day with something in it carries its dot, and a
+     * span its line from day to day. Where there is height, today heads it.
+     */
+    private fun rail(c: Context, cv: Canvas, s: Surface, spec: Spec) {
+        val p = spec.pad; val w = s.w - 2 * p; val cx = s.w / 2; val foot = s.h - p
+        val now = Calendar.getInstance(); val today = Campata.date(Agenda.dayKey(now))
+        val monday = today.minusDays(today.dayOfWeek.value - 1L)
+        val zone = java.time.ZoneId.systemDefault()
+        val marks = marks(c, monday.atStartOfDay(zone).toInstant().toEpochMilli(), monday.plusDays(7).atStartOfDay(zone).toInstant().toEpochMilli())
+        var top = p
+        if (s.h >= 270f) {
+            val num = "${today.dayOfMonth}"
+            val np = c.ink((w * 0.66f).coerceIn(36f, 60f) * (if (s.h >= 330f) 1f else 0.85f), s.ink(cx, p + 20f), display = true)
+            val b = android.graphics.Rect(); np.getTextBounds(num, 0, num.length, b)
+            cv.drawText(num, cx - b.exactCenterX(), top - b.top, np); top += b.height() + 10f
+            val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(now.time)
+            val mp = Sliver.line(c, month, s.muted(cx, top), w, listOf(12.5f, 12f, 11.5f, 11f, 10.5f), 600)
+            val said = if (mp != null) month else SimpleDateFormat("MMM", Locale.getDefault()).format(now.time)
+            val dp = mp ?: c.ink(11.5f, s.muted(cx, top), 600)
+            Sliver.centred(cv, said, cx, top + capHeight(dp), dp); top += capHeight(dp) + 11f
+            Sliver.rule(cv, s, p, top); top += 6f
+        }
+        val rh = (foot - top) / 7
+        val size = minOf(17f, rh * 0.52f)
+        // The letter and the number keep together on a wider sliver
+        val inset = maxOf(4f, (w - 76f) / 2)
+        val lx = p + inset + 5f; val nx = s.w - p - inset - size * 0.75f; val mx = (lx + nx) / 2 - 1f
+        val px = 1.1f / s.hairline
+        fun y(i: Int) = top + rh * (i + 0.5f)
+        // The spans down the middle, from the first of their days here to the last
+        val line = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (sp in Campata.week(marks.spans, monday)) {
+            line.color = s.accent(mx, y(sp.from))
+            val t = maxOf(1f, Math.round(1.4f * px).toFloat()) / px; val a = Math.round((mx - t / 2) * px) / px
+            cv.drawRect(a, y(sp.from) - (if (sp.opens) 0f else rh * 0.42f), a + t, y(sp.to) + (if (sp.closes) 0f else rh * 0.42f), line)
+            if (sp.opens) cv.drawCircle(a + t / 2, y(sp.from), 2.1f, line)
+            if (sp.closes) cv.drawCircle(a + t / 2, y(sp.to), 2.1f, line)
+        }
+        for (i in 0 until 7) {
+            val d = monday.plusDays(i.toLong()); val cy = y(i); val isToday = d == today
+            val lp = c.ink(11.5f, if (isToday) s.ink(lx, cy) else s.muted(lx, cy), 600)
+            Sliver.centred(cv, "MTWTFSS"[i].toString(), lx, cy + capHeight(lp) / 2, lp)
+            val np = c.ink(size, if (d < today) s.muted(nx, cy) else s.ink(nx, cy), 600)
+            if (isToday) {
+                val ink = s.ink(nx, cy)
+                cv.drawCircle(nx, cy, size * 0.92f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+                np.color = if (lum(ink) > 0.5f) 0xFF15191A.toInt() else Palette.IVORY
+            }
+            Sliver.centred(cv, "${d.dayOfMonth}", nx, cy + capHeight(np) / 2, np)
+            if (Campata.key(d) in marks.single) cv.drawCircle(mx, cy, 2.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = s.accent(mx, cy) })
+        }
+    }
+
+    /** The vital thing alone:'''
+ today's number in Italiana, its weekday beneath. */
     private fun today(c: Context, canvas: Canvas, s: Surface) {
         val now = Calendar.getInstance()
         val numP = c.ink(minOf(s.w, s.h) * 0.5f, s.ink(s.w / 2, s.h / 2), display = true).apply { textAlign = Paint.Align.CENTER }

@@ -17,6 +17,7 @@ for d in matrix previews showcase; do
   mkdir -p shots/$d
   for f in $(adb shell run-as $PKG ls files/$d 2>/dev/null | tr -d '\r'); do adb exec-out run-as $PKG cat files/$d/$f > shots/$d/$f; done
 done
+echo "words over words, past the glass or cut short: $(grep -c . shots/matrix/faults.txt)"; head -150 shots/matrix/faults.txt
 echo "matrix: $(ls shots/matrix | wc -l) pictures, previews: $(ls shots/previews | wc -l)"
 
 # Campata (19 Dec 2026): the real calendar. Ten days' leave begun two days ago, an evening past midnight and
