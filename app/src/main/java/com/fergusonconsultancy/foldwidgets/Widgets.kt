@@ -41,7 +41,7 @@ class Line(val rect: RectF, val value: Float, val track: Int, val fill: Int)
  * played. Each is a little picture of its own over the widget's, in the pack's type, so a second passing
  * sends a few kilobytes and the widget itself is never redrawn. [align]: -1 left, 0 middle, 1 right.
  */
-class Live(val rect: RectF, val what: What, val size: Float, val colour: Int, val align: Int, val weight: Int = 500) {
+class Ticker(val rect: RectF, val what: What, val size: Float, val colour: Int, val align: Int, val weight: Int = 500) {
     enum class What { DONE, LEFT, PLAYED }
     fun text(np: NowPlaying) = when (what) { What.DONE -> np.done(); What.LEFT -> np.left(); What.PLAYED -> np.played() }
     /** Drawn on [cv], whose origin is the rectangle's own corner. */
@@ -61,7 +61,7 @@ class Live(val rect: RectF, val what: What, val size: Float, val colour: Int, va
 /** [listScale] and [listFaceH]: the scale the list's rows are drawn at, and the height of the face they belong to (22 Nov 2026:
  *  Momento's agenda face, drawn above its notes, had set its date at one scale while its rows took another). */
 class Scene(val hits: List<Hit>, val line: Line? = null, val listTop: Float = -1f, val listBottom: Float = -1f,
-            val listScale: Float = 1f, val listFaceH: Float = -1f, val live: List<Live> = emptyList())
+            val listScale: Float = 1f, val listFaceH: Float = -1f, val live: List<Ticker> = emptyList())
 
 /** Paints one kind of widget on a canvas measured in dp, over its finish, composed for its [Spec]. */
 interface Painter {
@@ -477,7 +477,7 @@ object Widgets {
     private val LIVE = intArrayOf(R.id.live0, R.id.live1, R.id.live2, R.id.live3)
 
     /** What moves on each widget as last drawn: its line, and any times. */
-    private class Moving(val live: List<Live>, val density: Float)
+    private class Moving(val live: List<Ticker>, val density: Float)
     private val moving = object { val map = java.util.concurrent.ConcurrentHashMap<Int, Moving>()
         operator fun get(id: Int) = map[id]
         operator fun set(id: Int, m: Moving?) { if (m == null) map.remove(id) else map[id] = m } }
@@ -485,7 +485,7 @@ object Widgets {
     /** The widgets with something that moves as a track plays: the music widgets, and a Momento showing the music. */
     fun playing(c: Context): List<Int> { val placed = (ids(c, Kind.MUSIC) + ids(c, Kind.MOMENTO)).toSet(); return moving.map.keys.filter { it in placed } }
 
-    private fun moment(c: Context, t: Live, np: NowPlaying, d: Float): Bitmap =
+    private fun moment(c: Context, t: Ticker, np: NowPlaying, d: Float): Bitmap =
         Bitmap.createBitmap(Math.round(t.rect.width() * d).coerceAtLeast(1), Math.round(t.rect.height() * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
             it.density = Math.round(d * 160f); t.draw(c, Canvas(it).apply { scale(d, d) }, np) }
 

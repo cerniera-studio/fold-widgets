@@ -91,12 +91,12 @@ object MusicPainter : Painter {
         for (l in title) { Sliver.centred(cv, l, cx, y + capHeight(tp), tp); y += lead }
         y += 3f
         for (l in artist) { Sliver.centred(cv, l, cx, y + capHeight(ap), ap); y += under }
-        val live = ArrayList<Live>()
+        val live = ArrayList<Ticker>()
         if (n > 0) {
             y += 9f + slack - under * 0.3f; Sliver.rule(cv, s, p, y); y += 9f + slack * 0.5f
             for (i in 0 until n) {
                 Sliver.stat(c, cv, s, facts[i].first, if (facts[i].third != null) "" else facts[i].second, cx, y + i * Sliver.STAT_ROW, w)
-                facts[i].third?.let { live += Live(RectF(p, y + i * Sliver.STAT_ROW + 9f, s.w - p, y + i * Sliver.STAT_ROW + 24f), it, 12f, s.ink(cx, y), 0) }
+                facts[i].third?.let { live += Ticker(RectF(p, y + i * Sliver.STAT_ROW + 9f, s.w - p, y + i * Sliver.STAT_ROW + 24f), it, 12f, s.ink(cx, y), 0) }
             }
         }
         val cy = foot - (if (line) 14f else 0f) - r
@@ -105,14 +105,14 @@ object MusicPainter : Painter {
     }
 
     /** What is known of the track, label and value; the third says which of them moves as it plays. */
-    private fun facts(np: NowPlaying?): List<Triple<String, String, Live.What?>> {
+    private fun facts(np: NowPlaying?): List<Triple<String, String, Ticker.What?>> {
         if (np == null) return emptyList()
-        val out = ArrayList<Triple<String, String, Live.What?>>()
+        val out = ArrayList<Triple<String, String, Ticker.What?>>()
         if (np.album.isNotEmpty()) out += Triple("Album", np.album, null)
         if (np.duration > 0) {
             out += Triple("Length", np.length(), null)
-            out += Triple("Left", np.left(), Live.What.LEFT)
-            out += Triple("Played", np.played(), Live.What.PLAYED)
+            out += Triple("Left", np.left(), Ticker.What.LEFT)
+            out += Triple("Played", np.played(), Ticker.What.PLAYED)
         }
         return out
     }
@@ -130,14 +130,14 @@ object MusicPainter : Painter {
     }
 
     /** The times above the line, the line itself, then previous, play and next. Its height is [TRANSPORT] and the disc. */
-    private fun transport(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float, r: Float, k: Float): Pair<List<Hit>, Pair<Line?, List<Live>>> {
+    private fun transport(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float, r: Float, k: Float): Pair<List<Hit>, Pair<Line?, List<Ticker>>> {
         val cx = s.w / 2; val cy = s.h - p - r
-        val live = ArrayList<Live>()
+        val live = ArrayList<Ticker>()
         val y = cy - r - 14f * k
         val line = progress(s, np, RectF(p, y - 1.6f * k, s.w - p, y + 1.6f * k))
         if (np != null && line != null) {
             val size = 11.5f * k
-            live += Live(RectF(p, y - 8f * k - size, p + 60f * k, y - 5f * k), Live.What.DONE, size, s.muted(p + 20f, y), -1)
+            live += Ticker(RectF(p, y - 8f * k - size, p + 60f * k, y - 5f * k), Ticker.What.DONE, size, s.muted(p + 20f, y), -1)
             val total = c.ink(size, s.muted(s.w - p - 20f, y), 500)
             cv.drawText(np.length(), s.w - p - total.measureText(np.length()), y - 7f * k, total)
         }
@@ -182,7 +182,7 @@ object MusicPainter : Painter {
         val a = minOf(w * 0.56f, all - titleH - 4f * k)
         val art = RectF(p, p, p + a, p + a)
         artwork(cv, art, np, s, 14f * k)
-        val live = ArrayList<Live>()
+        val live = ArrayList<Ticker>()
         rail(c, cv, s, np, art.right + 18f * k, art.top, s.w - p, art.bottom, k, live)
         // What the artwork couldn't take is shared above and below the words
         val spare = (all - titleH - a).coerceAtLeast(0f)
@@ -195,7 +195,7 @@ object MusicPainter : Painter {
     }
 
     /** The ruled rail beside the artwork: the player, then a fact to a row, a hairline between each. Label over value where the rows are tall enough, else side by side. */
-    private fun rail(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, x0: Float, top: Float, x1: Float, bottom: Float, k: Float, live: MutableList<Live>) {
+    private fun rail(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, x0: Float, top: Float, x1: Float, bottom: Float, k: Float, live: MutableList<Ticker>) {
         val w = x1 - x0
         eyebrow(c, cv, x0, top + 3f * k, w, 11f * k, np, s)
         val facts = facts(np)
@@ -214,7 +214,7 @@ object MusicPainter : Painter {
                 cv.textTop(caps, x0, t, lp)
                 val base = t + block
                 val what = f.third
-                if (what != null) live += Live(RectF(x0, base - size, x1, base + size * 0.32f), what, size, s.ink(x0 + 20f, base), -1, 600)
+                if (what != null) live += Ticker(RectF(x0, base - size, x1, base + size * 0.32f), what, size, s.ink(x0 + 20f, base), -1, 600)
                 else { val vp = c.ink(size, s.ink(x0 + 20f, base), 600); cv.drawText(Grammar.words(f.second, vp, w) ?: fit(f.second, vp, w), x0, base, vp) }
             } else {
                 val mid = y + row / 2
@@ -222,7 +222,7 @@ object MusicPainter : Painter {
                 val vx = x0 + lp.measureText(caps) + 10f * k
                 val base = mid + size * 0.35f
                 val what = f.third
-                if (what != null) live += Live(RectF(vx, base - size, x1, base + size * 0.32f), what, size, s.ink(x1 - 20f, base), 1, 600)
+                if (what != null) live += Ticker(RectF(vx, base - size, x1, base + size * 0.32f), what, size, s.ink(x1 - 20f, base), 1, 600)
                 else { val vp = c.ink(size, s.ink(x1 - 20f, base), 600); val v = Grammar.words(f.second, vp, x1 - vx) ?: fit(f.second, vp, x1 - vx); cv.drawText(v, x1 - vp.measureText(v), base, vp) }
             }
         }
@@ -255,7 +255,7 @@ object MusicPainter : Painter {
         for (l in title) { cv.drawText(l, p, y, tp); y += lead }
         y -= lead
         cv.drawText(fit(artistOf(c, np), artistP, w), p, y + under, artistP); y += under + 14f + slack
-        val live = ArrayList<Live>()
+        val live = ArrayList<Ticker>()
         for ((i, f) in facts.withIndex()) {
             val t = y + i * 25f; val mid = t + 12.5f
             Sliver.rule(cv, s, p, t)
@@ -263,7 +263,7 @@ object MusicPainter : Painter {
             cv.drawText(f.first.uppercase(), p, mid + capHeight(lp) / 2, lp)
             val x = p + lp.measureText(f.first.uppercase()) + 10f
             val what = f.third
-            if (what != null) live += Live(RectF(x, mid - 9f, s.w - p, mid + 9f), what, 13f, s.ink(s.w - p - 20f, mid), 1, 600)
+            if (what != null) live += Ticker(RectF(x, mid - 9f, s.w - p, mid + 9f), what, 13f, s.ink(s.w - p - 20f, mid), 1, 600)
             else { val vp = c.ink(13f, s.ink(s.w - p - 20f, mid), 600); val v = Grammar.words(f.second, vp, s.w - p - x) ?: fit(f.second, vp, s.w - p - x)
                 cv.drawText(v, s.w - p - vp.measureText(v), mid + 13f * 0.35f, vp) }
         }
@@ -280,8 +280,7 @@ object MusicPainter : Painter {
         return hits
     }
 
-    // ---- Arrangements ---------'''
-------------------------------------------------------------------
+    // ---- Arrangements ---------'''-----------------------------------------------------------------
 
     /**
      * 4x2 and 3x2: the artwork and the words side by side, the line and the disc beneath. Every
