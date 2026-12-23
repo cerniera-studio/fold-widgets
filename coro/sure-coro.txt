@@ -1,0 +1,5 @@
+synced true
+place Harrogate
+widget Rain from 13:00
+gap Dry 15:00 to 19:00, between the rain
+momento Rain from 13:00
