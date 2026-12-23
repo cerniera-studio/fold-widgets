@@ -532,7 +532,6 @@ object Momento {
 
     object Painter : com.fergusonconsultancy.foldwidgets.Painter {
         private const val ROW = 20f
-        private const val INSET = 14f   // the family's one inset (Kit Grammar)
         private const val STRIP = 34f
         private const val SECOND = 15f  // a note's second line
 
@@ -542,8 +541,8 @@ object Momento {
          * streaks below, sunset a half sun on it, and now a point of light; the rest is margin, clear
          * of the corner's curve.
          */
-        private fun drawStrip(c: Context, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, st: Strip, top: Float, k: Float) {
-            val x0 = INSET + 4f * k; val x1 = s.w - INSET - 4f * k
+        private fun drawStrip(c: Context, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, st: Strip, top: Float, k: Float, inset: Float) {
+            val x0 = inset + 4f * k; val x1 = s.w - inset - 4f * k
             val labelBase = top + 9f * k
             val y = top + 16f * k
             fun x(t: Long) = x0 + (x1 - x0) * ((t - st.from).toFloat() / (st.to - st.from).toFloat()).coerceIn(0f, 1f)
@@ -592,7 +591,7 @@ object Momento {
             p.style = android.graphics.Paint.Style.FILL; p.color = s.accent(x0, y); canvas.drawCircle(x0, y, 2.6f * k, p)
         }
 
-        override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface): Scene {
+        override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, spec: Spec): Scene {
             val now = Sample.now()
             val r = read(c, id, now)
             // Two notes from 190 dp tall; one, on a single line, from 150 dp (21 Nov 2026: Mechack's
@@ -611,12 +610,12 @@ object Momento {
             if (notes.isEmpty() && strip == null) return Widgets.paintFace(c, id, r.face, canvas, s)
             // Side by side when both fit half the width, otherwise one under the other
             val p = c.meta(0)
-            val half = (s.w - INSET * 2 - 16f) / 2f
+            val half = (s.w - spec.pad * 2 - 16f) / 2f
             val sideBySide = notes.size == 1 || notes.all { p.measureText(it.text) + 10f <= half }
             val rows = if (notes.isEmpty()) 0 else if (sideBySide) 1 else notes.size
             // The rain's words are never cut short of their hour (Coro): the shorter form where there is one,
             // and on a narrow Momento a second line
-            val full = s.w - INSET * 2 - 10f
+            val full = s.w - spec.pad * 2 - 10f
             fun words(n: Note, width: Float) = if (n.short != null && p.measureText(n.text) > width) n.short else n.text
             val two = notes.singleOrNull()?.takeIf { it.key == Moments.RAIN_COMING.id }?.let { words(it, full) }
                 ?.takeIf { p.measureText(it) > full && fitsWhole(it, p, full, 2) }?.let { even(it, p, full, 2) }
@@ -624,6 +623,8 @@ object Momento {
             val band = (if (rows > 0) rows * ROW + 16f + more else 8f) + stripH
             // The face, in the room above the notes
             val above = com.cerniera.kit.Surface(s.finish, s.ground, s.w, s.h - band, s.radius, s.hairline)
+            // The notes keep the margin of the face they stand beneath
+            val inset = Spec.of(above).pad
             canvas.save(); canvas.clipRect(0f, 0f, s.w, s.h - band)
             val scene = Widgets.paintFace(c, id, r.face, canvas, above)
             canvas.restore()
@@ -632,15 +633,15 @@ object Momento {
             val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = s.faint(s.w / 2f, top); strokeWidth = s.hairline
             }
-            canvas.drawLine(INSET, top + 2f, s.w - INSET, top + 2f, line)
-            strip?.let { drawStrip(c, canvas, s, it, s.h - stripH, k) }
+            canvas.drawLine(inset, top + 2f, s.w - inset, top + 2f, line)
+            strip?.let { drawStrip(c, canvas, s, it, s.h - stripH, k, inset) }
             val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             val hits = mutableListOf<Hit>()
             notes.forEachIndexed { i, note ->
                 val key = note.key
-                val x = if (sideBySide) INSET + i * (half + 16f) else INSET
+                val x = if (sideBySide) inset + i * (half + 16f) else inset
                 val rowTop = top + 8f + (if (sideBySide) 0 else i) * ROW
-                val width = (if (sideBySide && notes.size > 1) half else s.w - INSET * 2) - 10f
+                val width = (if (sideBySide && notes.size > 1) half else s.w - inset * 2) - 10f
                 val cy = rowTop + ROW / 2f
                 dot.color = s.accent(x, cy)
                 canvas.drawCircle(x + 2f, cy, 2f, dot)

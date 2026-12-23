@@ -167,14 +167,15 @@ object AgendaOptions {
  */
 object AgendaPainter : Painter {
 
-    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface): Scene {
+    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene {
         val now = System.currentTimeMillis()
         val hits = ArrayList<Hit>()
         hits += Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Agenda.openDay(c, now)), "Open calendar")
-        val bare = minOf(s.w, s.h) < 130f
+        // One line an event, no list to scroll: the smallest, the strips, and a column too thin for more
+        val bare = spec.size == SizeClass.MICRO || spec.strip && s.h < 130f || minOf(s.w, s.h) < 130f
         val wide = s.w > s.h * 1.55f && s.w >= 240f
         val tall = s.h >= 330f
-        val p = if (bare) 12f else if (minOf(s.w, s.h) >= 220f) 18f else 15f
+        val p = spec.pad
 
         // The date
         val cal = Calendar.getInstance()
@@ -190,14 +191,17 @@ object AgendaPainter : Painter {
         val headW = (if (wide) s.w * 0.34f else s.w - p) - tx
         val dayP = c.ink(if (bare) 13f else 15f, s.ink(tx + 30f, p + 6f), 600)
         val monthP = c.meta(s.muted(tx + 30f, p + capNum), 1f, 13f)
-        if (bare) canvas.drawText(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, headW), tx, p + capNum, dayP)
+        // The day in full where it fits, else its short name: never cut ("Wedne…")
+        fun weekday(room: Float): String = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time).takeIf { dayP.measureText(it) <= room }
+            ?: fit(SimpleDateFormat("EEE", Locale.getDefault()).format(cal.time), dayP, room)
+        if (bare) canvas.drawText(weekday(headW), tx, p + capNum, dayP)
         else if (wide) {
             val colW = s.w * 0.34f - p - 8f
             val y0 = p + capNum + 14f
-            canvas.textTop(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, colW), p, y0, dayP)
+            canvas.textTop(weekday(colW), p, y0, dayP)
             canvas.textTop(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, colW), p, y0 + dayP.textSize * 1.35f, monthP)
         } else {
-            canvas.textTop(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, headW), tx, p + 1f, dayP)
+            canvas.textTop(weekday(headW), tx, p + 1f, dayP)
             canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + capNum, monthP)
         }
         val headBottom = p + capNum
@@ -245,15 +249,17 @@ object AgendaPainter : Painter {
         val rows = rows(c, id, events, headings = false)
         val px = 1.1f / s.hairline
         val left = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 5f)
+        // Too thin for a title beside its time (23 Dec 2026: "Te…"): the title takes the line beneath, the full width
+        val stacked = s.w - p - (left + 11f + timeW) < 64f
         for ((i, r) in rows.withIndex()) {
             val o = r.event ?: continue
-            val thisRow = if (o.allDay) 27f else rowH
-            if (y + thisRow > bottom + 2f) break
+            val thisRow = if (stacked) 38f else if (o.allDay) 27f else rowH
+            if (y + (if (stacked) 28f else thisRow) > bottom + 2f) break
             val after = rows.getOrNull(i + 1)?.event
-            val lastShown = after != null && y + thisRow + (if (after.allDay) 27f else rowH) > bottom + 2f
+            val lastShown = after != null && y + thisRow + (if (stacked) 28f else if (after.allDay) 27f else rowH) > bottom + 2f
             val firstMid = y + 9f
-            val detailed = tall && !o.allDay
-            val barEnd = if (detailed) 32f else 17f
+            val detailed = tall && !o.allDay && !stacked
+            val barEnd = if (detailed || stacked) 32f else 17f
             canvas.save(); canvas.translate(0f, y)
             // The last row there is room for: a line that runs on fades rather than being cut
             bars(canvas, left, r, o, barEnd, thisRow, px, fade = lastShown)
@@ -266,15 +272,16 @@ object AgendaPainter : Painter {
                 else -> fmt.format(java.util.Date(o.begin))
             }
             // Timed events: the time, then the title. All-day: the title alone, as Samsung's does
-            val titleX = if (time.isEmpty()) tx0 else tx0 + timeW
-            if (time.isNotEmpty()) {
+            val titleX = if (time.isEmpty() || stacked) tx0 else tx0 + timeW
+            val timeText = if (stacked && time.isEmpty()) "Today" else time
+            if (timeText.isNotEmpty()) {
                 timeP.color = s.ink(tx0, firstMid)
-                canvas.drawText(fit(time, timeP, timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
+                canvas.drawText(fit(timeText, timeP, timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
             }
             titleP.color = s.ink(titleX + 30f, firstMid)
             val width = s.w - p - titleX
-            canvas.drawText(fit(o.title, titleP, width), titleX, firstMid + capHeight(titleP) / 2, titleP)
-            spanWords(o, detailed).firstOrNull { titleP.measureText(o.title) + GAP + detailP.measureText("·  $it") <= width }?.let {
+            canvas.drawText(fit(o.title, titleP, width), titleX, firstMid + (if (stacked) 16f else 0f) + capHeight(titleP) / 2, titleP)
+            if (!stacked) spanWords(o, detailed).firstOrNull { titleP.measureText(o.title) + GAP + detailP.measureText("·  $it") <= width }?.let {
                 detailP.color = s.muted(titleX + 30f, firstMid)
                 canvas.drawText("·  $it", titleX + titleP.measureText(o.title) + GAP, firstMid + capHeight(titleP) / 2, detailP)
             }
@@ -379,7 +386,7 @@ object AgendaPainter : Painter {
     class Title(val lines: List<String>, val words: String? = null, val on: Int = 0) { val count get() = maxOf(lines.size, on + 1) }
 
     /** The measures the scrolling list shares with the widget. */
-    class RowStyle(val x0: Float, val tall: Boolean, val timeW: Float, val roomy: Boolean = true) {
+    class RowStyle(val x0: Float, val tall: Boolean, val timeW: Float, val margin: Float, val roomy: Boolean = true) {
         val labelH = 11f + 9f
         /** A title set on [lines] lines adds a line's height to the row (27 Nov 2026). */
         fun height(o: Occurrence?, first: Boolean, lines: Int = 1) =
@@ -396,9 +403,9 @@ object AgendaPainter : Painter {
      * been one line cut at about fifteen characters ("Arsenal vs Bourn…") with room for a second
      * beneath it: the widget audit's agenda fault.
      */
-    fun setTitle(c: Context, st: RowStyle, o: Occurrence, width: Float, margin: Float): Title {
+    fun setTitle(c: Context, st: RowStyle, o: Occurrence, width: Float): Title {
         val titleX = if (o.allDay) st.x0 + 11f else st.x0 + 11f + st.timeW
-        val room = (width - margin - titleX).coerceAtLeast(20f)
+        val room = (width - st.margin - titleX).coerceAtLeast(20f)
         val tp = titlePaint(c, 0)
         val lines = wrap(o.title, tp, room, 2)
         // A span's words (Campata): after the title where they fit, fuller words first; else on a line
@@ -437,15 +444,15 @@ object AgendaPainter : Painter {
     /** [s] cut at a whole word, with an ellipsis, to [width]; one long word is cut as before. */
     private fun fitWords(s: String, p: android.text.TextPaint, width: Float): String = wrap(s, p, width, 1).firstOrNull() ?: ""
 
-    /** [detailed]: Agenda · Detailed gives every timed event its range and place; Agenda · List never does (1 Nov). */
-    fun rowStyle(c: Context, s: Surface, detailed: Boolean, rows: List<Row>): RowStyle {
+    /** [k]: the scale [s] is measured at. [detailed]: Agenda · Detailed gives every timed event its range and place; Agenda · List never does (1 Nov). */
+    fun rowStyle(c: Context, s: Surface, k: Float, detailed: Boolean, rows: List<Row>): RowStyle {
         val wide = s.w > s.h * 1.55f && s.w >= 240f
-        val p = if (minOf(s.w, s.h) >= 220f) 18f else 15f
+        val p = Spec.of(s, k).pad
         val fmt = android.text.format.DateFormat.getTimeFormat(c)
         val widest = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 22); set(Calendar.MINUTE, 58) }
         val timeW = c.ink(14.5f, 0, 600).measureText(fmt.format(widest.time)) + 8f
         val x0 = if (wide) s.w * 0.34f + 8f else p
-        return RowStyle(x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f - 2f else 7f), detailed, timeW, s.h >= 220f)
+        return RowStyle(x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f - 2f else 7f), detailed, timeW, p, s.h >= 220f)
     }
 
     /** A day heading row: TODAY, TOMORROW, MON 2 NOV. */
@@ -458,12 +465,12 @@ object AgendaPainter : Painter {
 
     /** One event as a row of the scrolling list, [width] dp wide. */
     fun paintEvent(c: Context, cv: Canvas, s: Surface, st: RowStyle, r: Row, o: Occurrence, width: Float, sampleY: Float) {
-        val p = margin(s)
+        val p = st.margin
         val now = System.currentTimeMillis()
         val fmt = android.text.format.DateFormat.getTimeFormat(c)
         val firstMid = 9f
         val detailed = st.tall && !o.allDay
-        val title = setTitle(c, st, o, width, p)
+        val title = setTitle(c, st, o, width)
         val lines = title.lines
         val extra = TITLE_LEAD * (title.count - 1)
         bars(cv, st.x0, r, o, extra + if (detailed) 32f else 17f, st.height(o, false, title.count), 1.1f / s.hairline)
@@ -485,9 +492,6 @@ object AgendaPainter : Painter {
             cv.drawText(detail(c, o, detailP, width - p - titleX), titleX, firstMid + extra + 17f + capHeight(detailP) / 2, detailP)
         }
     }
-
-    /** The row's right margin, as the widget's. */
-    fun margin(s: Surface) = if (minOf(s.w, s.h) >= 220f) 18f else 15f
 
     /** TODAY, TOMORROW, then MON 2 NOV. */
     private fun dayName(key: Int): String {

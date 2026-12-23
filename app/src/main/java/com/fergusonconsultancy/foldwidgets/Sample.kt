@@ -69,7 +69,8 @@ object Sample {
         return Forecast(temp = 7.0, code = code[i0], day = day[i0], high = 10.0, low = 3.0,
             hours = (i0 + 1..i0 + 10).map { Hour("%02d".format(it % 24), 7.0 + it % 3, code[it], day[it], it % 24, chance[it]) }, fetched = at, days = dry.days,
             feels = dry.feels, humidity = dry.humidity, wind = dry.wind, windDir = dry.windDir, pressure = dry.pressure, uv = dry.uv,
-            visibility = dry.visibility, dew = dry.dew, sky = sky)
+            visibility = dry.visibility, dew = dry.dew,
+            sunrise = dry.sunrise, sunset = dry.sunset, nextSunrise = dry.nextSunrise, aqi = dry.aqi, pollen = dry.pollen, sky = sky)
     }
 
     fun forecast(): Forecast = wet?.let { wetForecast(it) } ?: dryForecast()
@@ -80,7 +81,8 @@ object Sample {
         val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         val days = (0 until 8).map { i -> val d = f.format(cal.time); cal.add(Calendar.DAY_OF_YEAR, 1); Day(d, listOf(1, 3, 61, 2, 0, 3, 80, 1)[i], 9.0 + i % 4, 2.0 + i % 3, if (i % 3 == 2) 60 else null) }
         return Forecast(temp = 8.0, code = 2, day = true, high = 10.0, low = 3.0, hours = hours, fetched = System.currentTimeMillis(), days = days,
-            feels = 5.0, humidity = 81, wind = 12.0, windDir = 240, pressure = 1012.0, uv = 1.0, visibility = 18000.0, dew = 4.0)
+            feels = 5.0, humidity = 81, wind = 12.0, windDir = 240, pressure = 1012.0, uv = 0.0, visibility = 18000.0, dew = 4.0,
+            sunrise = "2026-12-23T08:05", sunset = "2026-12-23T15:54", nextSunrise = "2026-12-24T08:05", aqi = 45, pollen = "Grass" to 0.0)
     }
 
     /** Which invented calendar: the usual one, or one of Campata's scenes for the test's pictures. */
