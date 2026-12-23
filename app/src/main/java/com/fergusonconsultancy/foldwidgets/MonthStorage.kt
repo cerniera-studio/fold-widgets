@@ -58,7 +58,30 @@ object MonthPainter : Painter {
         val busy = marks.single
 
         val cw = (s.w - 2 * p) / 7f
-        if (minOf(s.w, s.h) >= 130f) {
+        // A tall column (23 Dec 2026): its weeks had been pulled apart to fill the height, with bands of nothing
+        // between them. The grid keeps its own proportions on the foot, and today stands above it, large
+        if (spec.size == SizeClass.TALL_COLUMN) {
+            val grid = rows * cw * 1.35f + cw * 0.9f
+            val room = s.h - p - grid - top - 12f
+            if (room >= 60f) {
+                val size = minOf(room * 0.78f, (s.w - 2 * p) * 0.62f)
+                val figP = c.ink(size, s.ink(p + size / 2, top + room / 2), display = true)
+                val dayP = c.ink(minOf(size * 0.2f, 17f).coerceAtLeast(13f), s.ink(p + 30f, top + room), 600)
+                val monP = c.meta(s.muted(p + 30f, top + room), 1f, dayP.textSize * 0.9f)
+                val num = today.get(Calendar.DAY_OF_MONTH).toString()
+                val b = android.graphics.Rect(); figP.getTextBounds(num, 0, num.length, b)
+                val name = SimpleDateFormat("EEEE", Locale.getDefault()).format(today.time)
+                val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(today.time)
+                val named = !Widgets.titled(c, id)      // Month · Full already has it as its heading
+                val words = capHeight(dayP) + (if (named) monP.textSize * 1.5f else 0f)
+                val y0 = top + ((room - b.height() - 12f - words) / 2).coerceAtLeast(0f)
+                canvas.drawText(num, p - b.left, y0 - b.top, figP)
+                canvas.textTop(fit(name, dayP, s.w - 2 * p), p, y0 + b.height() + 12f, dayP)
+                if (named) canvas.drawText(fit(month, monP, s.w - 2 * p), p, y0 + b.height() + 12f + words, monP)
+                top = s.h - p - grid
+            }
+        }
+        if (minOf(s.w, s.h) >= 130f || spec.size == SizeClass.TALL_COLUMN) {
             val headP = c.label(s.muted(s.w / 2, top + 4f * k), k, 9.5f).apply { textAlign = Paint.Align.CENTER }
             listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, l -> canvas.textTop(l, p + cw * (i + 0.5f), top, headP) }
             top += capHeight(headP) + 9f * k

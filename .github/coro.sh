@@ -47,12 +47,15 @@ PY
   adb push cielo-prefs.xml /data/local/tmp/cielo-prefs.xml >/dev/null
   adb shell "run-as $CIELO mkdir -p shared_prefs; cat /data/local/tmp/cielo-prefs.xml | run-as $CIELO sh -c 'cat > shared_prefs/cielo.xml'"
   # What the widgets say
-  adb shell run-as $PKG rm -f files/coro.done
-  for try in 1 2; do
-    adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.SettingsActivity --es open coro >/dev/null
-    for i in $(seq 1 30); do adb shell run-as $PKG ls files/coro.done >/dev/null 2>&1 && break 2; sleep 2; done
+  # Again if Cielo didn't answer in time on a slow emulator: the widgets then hold the day before's words
+  for try in 1 2 3; do
+    adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/coro.done
+    adb shell am start -W -n $PKG/.SettingsActivity --es open coro >/dev/null
+    for i in $(seq 1 30); do adb shell run-as $PKG ls files/coro.done >/dev/null 2>&1 && break; sleep 2; done
+    adb exec-out run-as $PKG cat files/coro/coro.txt > shots/coro/$1-coro.txt; grep -q "^synced true" shots/coro/$1-coro.txt && break
+    echo "$1, try $try: $(head -1 shots/coro/$1-coro.txt)"
   done
-  for f in coro.txt weather.png weather-main.png; do adb exec-out run-as $PKG cat files/coro/$f > shots/coro/$1-$f; done
+  for f in weather.png weather-main.png; do adb exec-out run-as $PKG cat files/coro/$f > shots/coro/$1-$f; done
   # What Cielo's own page says
   adb shell am start -W -n $CIELO/.MainActivity >/dev/null; sleep 8
   for t in 1 2 3 4; do

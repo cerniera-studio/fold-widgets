@@ -191,14 +191,17 @@ object AgendaPainter : Painter {
         val headW = (if (wide) s.w * 0.34f else s.w - p) - tx
         val dayP = c.ink(if (bare) 13f else 15f, s.ink(tx + 30f, p + 6f), 600)
         val monthP = c.meta(s.muted(tx + 30f, p + capNum), 1f, 13f)
-        if (bare) canvas.drawText(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, headW), tx, p + capNum, dayP)
+        // The day in full where it fits, else its short name: never cut ("Wedne…")
+        fun weekday(room: Float): String = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time).takeIf { dayP.measureText(it) <= room }
+            ?: fit(SimpleDateFormat("EEE", Locale.getDefault()).format(cal.time), dayP, room)
+        if (bare) canvas.drawText(weekday(headW), tx, p + capNum, dayP)
         else if (wide) {
             val colW = s.w * 0.34f - p - 8f
             val y0 = p + capNum + 14f
-            canvas.textTop(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, colW), p, y0, dayP)
+            canvas.textTop(weekday(colW), p, y0, dayP)
             canvas.textTop(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, colW), p, y0 + dayP.textSize * 1.35f, monthP)
         } else {
-            canvas.textTop(fit(SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time), dayP, headW), tx, p + 1f, dayP)
+            canvas.textTop(weekday(headW), tx, p + 1f, dayP)
             canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + capNum, monthP)
         }
         val headBottom = p + capNum
@@ -246,15 +249,17 @@ object AgendaPainter : Painter {
         val rows = rows(c, id, events, headings = false)
         val px = 1.1f / s.hairline
         val left = x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f + 3f else 5f)
+        // Too thin for a title beside its time (23 Dec 2026: "Te…"): the title takes the line beneath, the full width
+        val stacked = s.w - p - (left + 11f + timeW) < 64f
         for ((i, r) in rows.withIndex()) {
             val o = r.event ?: continue
-            val thisRow = if (o.allDay) 27f else rowH
-            if (y + thisRow > bottom + 2f) break
+            val thisRow = if (stacked) 38f else if (o.allDay) 27f else rowH
+            if (y + (if (stacked) 28f else thisRow) > bottom + 2f) break
             val after = rows.getOrNull(i + 1)?.event
-            val lastShown = after != null && y + thisRow + (if (after.allDay) 27f else rowH) > bottom + 2f
+            val lastShown = after != null && y + thisRow + (if (stacked) 28f else if (after.allDay) 27f else rowH) > bottom + 2f
             val firstMid = y + 9f
-            val detailed = tall && !o.allDay
-            val barEnd = if (detailed) 32f else 17f
+            val detailed = tall && !o.allDay && !stacked
+            val barEnd = if (detailed || stacked) 32f else 17f
             canvas.save(); canvas.translate(0f, y)
             // The last row there is room for: a line that runs on fades rather than being cut
             bars(canvas, left, r, o, barEnd, thisRow, px, fade = lastShown)
@@ -267,15 +272,16 @@ object AgendaPainter : Painter {
                 else -> fmt.format(java.util.Date(o.begin))
             }
             // Timed events: the time, then the title. All-day: the title alone, as Samsung's does
-            val titleX = if (time.isEmpty()) tx0 else tx0 + timeW
-            if (time.isNotEmpty()) {
+            val titleX = if (time.isEmpty() || stacked) tx0 else tx0 + timeW
+            val timeText = if (stacked && time.isEmpty()) "Today" else time
+            if (timeText.isNotEmpty()) {
                 timeP.color = s.ink(tx0, firstMid)
-                canvas.drawText(fit(time, timeP, timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
+                canvas.drawText(fit(timeText, timeP, timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
             }
             titleP.color = s.ink(titleX + 30f, firstMid)
             val width = s.w - p - titleX
-            canvas.drawText(fit(o.title, titleP, width), titleX, firstMid + capHeight(titleP) / 2, titleP)
-            spanWords(o, detailed).firstOrNull { titleP.measureText(o.title) + GAP + detailP.measureText("·  $it") <= width }?.let {
+            canvas.drawText(fit(o.title, titleP, width), titleX, firstMid + (if (stacked) 16f else 0f) + capHeight(titleP) / 2, titleP)
+            if (!stacked) spanWords(o, detailed).firstOrNull { titleP.measureText(o.title) + GAP + detailP.measureText("·  $it") <= width }?.let {
                 detailP.color = s.muted(titleX + 30f, firstMid)
                 canvas.drawText("·  $it", titleX + titleP.measureText(o.title) + GAP, firstMid + capHeight(titleP) / 2, detailP)
             }

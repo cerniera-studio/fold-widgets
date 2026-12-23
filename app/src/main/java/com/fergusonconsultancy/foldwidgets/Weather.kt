@@ -332,12 +332,12 @@ object WeatherPainter : Painter {
         fun on(i: WeatherOptions.Item) = WeatherOptions.on(c, id, i)
 
         val say = voice(fc, Sample.now())
-        // A strip runs along its length; so does a medium tile twice as wide as it is tall
+        // A strip runs along its length; a medium tile twice as wide as it is tall is two side by side
         when {
             spec.size == SizeClass.MICRO -> micro(c, canvas, s, fc, place, spec.pad, ::on, say)
             spec.size == SizeClass.STRIP_NARROW -> brief(c, canvas, s, fc, place, spec.pad, ::on, say)
-            spec.size == SizeClass.STRIP_WIDE || spec.size == SizeClass.SQUARE && s.w >= s.h * 2f ->
-                strip(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
+            spec.size == SizeClass.STRIP_WIDE -> strip(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
+            spec.size == SizeClass.SQUARE && s.w >= s.h * 2f -> pair(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
             else -> column(c, canvas, s, fc, place, spec, ::on, say)
         }
         // Read aloud whatever the size: a widget too small to write the words still says them
@@ -561,6 +561,25 @@ object WeatherPainter : Painter {
         else if (on(WeatherOptions.Item.WEEK)) weekColumns(c, cv, s, fc, x, top, s.w - p, top + high)
     }
 
+    /**
+     * 5x2, a medium tile twice as wide as it is tall (23 Dec 2026): laid out as a strip it kept a strip's
+     * small figure in the middle of an empty card. The minimum fills the left; the right has the week for
+     * Weather · Forecast, or the hours over two details for Weather · Today.
+     */
+    private fun pair(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, weekFirst: Boolean, say: Voice) {
+        val mid = s.w * SPLIT
+        val week = on(WeatherOptions.Item.WEEK) && (weekFirst || !on(WeatherOptions.Item.HOURLY))
+        fun beside(cv: Canvas) = modules(c, cv, s, fc, mid + 24f, s.w - p, p, s.h - p, on, details(c, fc, on, false), divideFirst = false,
+            allowed = if (week) setOf(Module.WEEK) else setOf(Module.HOURS, Module.DETAILS))
+        if (beside(nowhere()).score == 0) { hero(c, cv, s, fc, place, p, on, say); return }
+        hero(c, cv, s, fc, place, p, on, say.without(), mid)
+        cv.drawLine(mid + 12f, p, mid + 12f, s.h - p, rule(s, mid + 12f, s.h / 2))
+        beside(cv)
+    }
+
+    /** Where a widget of two halves is divided. */
+    private const val SPLIT = 0.39f
+
     // ---- Everything else: the minimum at the top, then modules down the widget ------------------
 
     /** Where the minimum's ink ends, and whether it said how it feels (so the details don't say it again). */
@@ -570,7 +589,7 @@ object WeatherPainter : Painter {
         // Wide and tall enough: the minimum in a left column, the modules beside it (31 Oct)
         val split = spec.size == SizeClass.CANVAS_SPLIT
         val p = spec.pad
-        val headRight = if (split) s.w * 0.42f else s.w - p
+        val headRight = if (split) s.w * (if (s.w < 480f) SPLIT else 0.42f) else s.w - p
         val foot = s.h - p
         // Beneath the minimum: in a split widget its details alone, the hours and the week standing beside it
         fun beneath(cv: Canvas, h: Head) = modules(c, cv, s, fc, p, headRight, h.bottom, foot, on, details(c, fc, on, h.feels), divideFirst = true,
@@ -582,8 +601,12 @@ object WeatherPainter : Painter {
             // Rule 7 of the family's grammar (22 Nov 2026): no empty bands. Tried first on a canvas
             // that keeps nothing; if no module would follow the minimum (all switched off, or no room
             // for one), the minimum itself fills the widget instead of sitting in its top half.
-            if (held(say) == 0) hero(c, cv, s, fc, place, p, on, say)
-            else beneath(cv, header(c, cv, s, fc, place, p, headRight, false, on, say))
+            val bare = nowhere().let { beneath(it, header(c, it, s, fc, place, p, headRight, false, on, say)) }
+            if (bare.score == 0) { hero(c, cv, s, fc, place, p, on, say); return }
+            // Room still left once the rows have opened goes to the figure, as long as nothing beneath gives way
+            val more = if (bare.spare < 16f) 0f else minOf(bare.spare - 8f, 40f)
+            val grown = more > 0f && nowhere().let { beneath(it, header(c, it, s, fc, place, p, headRight, false, on, say, more)) }.score >= bare.score
+            beneath(cv, header(c, cv, s, fc, place, p, headRight, false, on, say, if (grown) more else 0f))
             return
         }
         val x = headRight + 12f
@@ -599,14 +622,15 @@ object WeatherPainter : Painter {
 
     /**
      * The minimum: place and conditions top left, the sky top right, the temperature beneath with
-     * today's range and how it feels. A narrow column and a wide widget each have their own.
+     * today's range and how it feels. A narrow column and a wide widget each have their own. The figure is
+     * [more] dp taller where there is room to spare.
      */
     private fun header(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, right: Float, split: Boolean,
-                       on: (WeatherOptions.Item) -> Boolean, say: Voice): Head {
+                       on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float = 0f): Head {
         val left = p
         val w = right - left
-        if (w < 160f) return narrow(c, cv, s, fc, place, p, right, on, say)
-        if (s.w >= 320f && !split) return broad(c, cv, s, fc, place, p, null, on, say)
+        if (w < 160f) return narrow(c, cv, s, fc, place, p, right, on, say, more)
+        if (s.w >= 320f && !split) return broad(c, cv, s, fc, place, p, null, on, say, more)
         val words = Weather.describe(fc.code).first
         val g = (minOf(w, s.h) * 0.24f).coerceIn(26f, 64f)
         sky(cv, s, fc, right - g / 2, p + g / 2 - 2f, g)
@@ -629,11 +653,11 @@ object WeatherPainter : Painter {
 
         // As large as the room allows, judged by the figure's own width (27 Nov 2026): it had been held
         // to 30% of the width whatever it said, so a "2°" stood small with empty space beside it
-        val tempMax = minOf(s.h * 0.34f, 150f).coerceAtLeast(44f)
+        val tempMax = minOf(s.h * 0.34f + more * 1.45f, 170f).coerceAtLeast(44f)
         // The figure gives back all that the words took below the sky, so what stands beneath keeps its place
         var tempSize = if (taken > 0f) (tempMax - taken * 1.45f).coerceAtLeast(44f) else tempMax
         var tempP = c.ink(tempSize, s.ink(left + 40f, topBlock + tempSize / 2), display = true)
-        while (tempSize > 44f && (BigTemp.width(tempP, fc.temp) > w * 0.62f || capHeight(tempP) > s.h * 0.24f - taken)) {
+        while (tempSize > 44f && (BigTemp.width(tempP, fc.temp) > w * 0.62f || capHeight(tempP) > s.h * 0.24f - taken + more)) {
             tempSize -= 2f; tempP = c.ink(tempSize, tempP.color, display = true)
         }
         val base = topBlock + 12f + capHeight(tempP)
@@ -661,7 +685,7 @@ object WeatherPainter : Painter {
      * range, how it feels) stands beneath it, set to the right margin on the figure's own line.
      * With [foot], the figure grows until it rests there.
      */
-    private fun broad(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, foot: Float?, on: (WeatherOptions.Item) -> Boolean, say: Voice): Head {
+    private fun broad(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, foot: Float?, on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float = 0f): Head {
         val left = p; val right = s.w - p; val w = right - left
         val large = s.w >= 320f
         val g = if (large) (minOf(w, s.h) * 0.2f).coerceIn(44f, 68f) else (minOf(w, s.h) * 0.3f).coerceIn(34f, 60f)
@@ -680,10 +704,12 @@ object WeatherPainter : Painter {
         val step = lineP.textSize * 1.42f
         var withFeels = on(WeatherOptions.Item.FEELS) && fc.feels != null
         var withRange = on(WeatherOptions.Item.RANGE)
-        fun facts(): Float = (if (withFeels) step else 0f) + (if (withRange) step else 0f)
+        // In a short one the range and how it feels share a line, so the hours have room beneath
+        val joined = foot == null && s.h < 270f && withFeels && withRange && lineP.measureText(range(fc) + DOT + feels(fc)) <= w * 0.6f
+        fun facts(): Float = if (joined) step else (if (withFeels) step else 0f) + (if (withRange) step else 0f)
         // The figure first, then the words in the width it leaves
         fun set(cap: Float) = figure(c, s, fc.temp, left + 40f, top + cap / 2, 220f, w * 0.5f, cap)
-        var tp = set(if (foot != null) foot - top else (s.h * 0.19f).coerceIn(48f, 96f))
+        var tp = set(if (foot != null) foot - top else (s.h * 0.19f).coerceIn(48f, 96f) + more)
         fun width() = w - BigTemp.width(tp, fc.temp) - 20f
         var rain = say.rain?.let { whole(c, it, width(), 2, sizes) ?: whole(c, it, width(), 3, sizes) }
         var gap = gapWords(c, say, width(), sizes)
@@ -706,8 +732,10 @@ object WeatherPainter : Painter {
         // From the foot up
         var y = end
         fun line(t: String) { cv.drawText(t, right - lineP.measureText(t), y, lineP); y -= step }
-        if (withFeels) line(feels(fc))
-        if (withRange) line(range(fc))
+        if (joined) line(range(fc) + DOT + feels(fc)) else {
+            if (withFeels) line(feels(fc))
+            if (withRange) line(range(fc))
+        }
         gap?.let { it.drawRight(cv, right, y, s.ink(right - 60f, y)); y -= it.height }
         rain?.drawRight(cv, right, y, s.accent(right - 60f, y))
         return Head(end, withFeels)
@@ -718,7 +746,7 @@ object WeatherPainter : Painter {
      * ran off the foot). The words take the full width, place then conditions; the temperature
      * beneath, with the sky standing on its line at the right.
      */
-    private fun narrow(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, right: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice): Head {
+    private fun narrow(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, right: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float): Head {
         val left = p; val w = right - left
         val words = Weather.describe(fc.code).first
         val placeP = c.ink(if (w < 100f) 12.5f else 14f, s.ink(left + w / 2, p + 6f), 600)
@@ -741,7 +769,7 @@ object WeatherPainter : Painter {
         val lineH = if (showRange) 11f + capHeight(lineP) else 0f
         // The figure gives way to the words before anything beneath it does
         val spoken = if (rain != null && !instead) rain.height else 0f
-        val most = minOf(w * 0.5f, maxOf(if (s.h >= 230f) 68f - spoken * 0.7f else 58f, 46f))
+        val most = minOf(w * 0.5f, maxOf(if (s.h >= 230f) 68f - spoken * 0.7f else 58f, 46f) + more * 1.45f)
         val tempP = figure(c, s, fc.temp, left + w * 0.3f, top + 20f, most, w, bottom - top - lineH)
         val base = top + capHeight(tempP)
         val end = base + BigTemp.below(tempP, fc.temp)
@@ -758,11 +786,11 @@ object WeatherPainter : Painter {
      * top right, and the temperature as the widget's one large figure resting on the foot, as large
      * as the room allows, with today's range and how it feels beneath it, or beside it in a wide one.
      */
-    private fun hero(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice) {
-        if (s.w >= 230f && s.w >= s.h * 1.15f) { broad(c, cv, s, fc, place, p, s.h - p, on, say); return }
+    private fun hero(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice, right: Float = s.w - p) {
+        if (right == s.w - p && s.w >= 230f && s.w >= s.h * 1.15f) { broad(c, cv, s, fc, place, p, s.h - p, on, say); return }
         val words = Weather.describe(fc.code).first
         val k = com.cerniera.kit.Grammar.scale(s.w, s.h)
-        val w = s.w - 2 * p; val right = s.w - p
+        val w = right - p
         val g = (minOf(w, s.h) * 0.26f).coerceIn(28f, 96f)
         val placeP = c.heading(s.ink(p + w / 3, p + 6f), k)
         val wordsP = c.meta(s.muted(p + w / 3, p + 26f), k, 13f)
@@ -800,8 +828,8 @@ object WeatherPainter : Painter {
 
     private enum class Module { HOURS, WEEK, DETAILS }
 
-    /** What the modules held: [score], 0 for nothing and more for each module and row; and how many details. */
-    private class Held(val score: Int, val tiles: Int)
+    /** What the modules held: [score], 0 for nothing and more for each module and row; and how many details; [spare]: the height still over once its rows are open. */
+    private class Held(val score: Int, val tiles: Int, val spare: Float = 0f)
 
     /** The details in the order they matter when not all of them fit; one that says nothing (no sun, no pollen) goes last. */
     private val RANK = listOf(WeatherOptions.Item.WIND, WeatherOptions.Item.HUMIDITY, WeatherOptions.Item.SUN, WeatherOptions.Item.VISIBILITY, WeatherOptions.Item.PRESSURE,
@@ -854,7 +882,8 @@ object WeatherPainter : Painter {
         var f = 1.5f
         while (f > 1f && height(f) > space) f -= 0.01f
         f = maxOf(f, 1f)
-        val side = SIDE + (if (dividers == 0) 0f else ((space - height(f)) / (2 * dividers)).coerceIn(0f, 16f))
+        val spare = (space - height(f)).coerceAtLeast(0f)
+        val side = SIDE + (if (dividers == 0) 0f else (spare / (2 * dividers)).coerceAtMost(16f))
         var y = top0
         var first = true
         fun section(draw: (Float) -> Float) {
@@ -865,7 +894,7 @@ object WeatherPainter : Painter {
         if (hourH > 0f) section { t -> hours(c, cv, s, fc, left, t, right, t + hourH * minOf(f, 1.25f), n); hourH * minOf(f, 1.25f) }
         if (weekRows > 0) section { t -> week(c, cv, s, fc, left, t + WEEK_INK / 2, right, weekRows, WEEK_ROW * f); weekH(weekRows, f) }
         grid?.let { g -> section { t -> details(c, cv, s, tiles.take(g.shown), g, left, t, right, f); Tiles.height(g, f) } }
-        return Held((if (hourH > 0f) 100 else 0) + (if (weekRows > 0) 100 + weekRows else 0) + (grid?.let { 100 + it.shown } ?: 0), grid?.shown ?: 0)
+        return Held((if (hourH > 0f) 100 else 0) + (if (weekRows > 0) 100 + weekRows else 0) + (grid?.let { 100 + it.shown } ?: 0), grid?.shown ?: 0, spare)
     }
 
     // ---- Modules -------------------------------------------------------------------------------
@@ -880,12 +909,13 @@ object WeatherPainter : Painter {
         val step = Tiles.lineStep(f)
         fun line(t: Pair<String, String>, y: Float) {
             // Whole, by giving up in turn the figure after the level ("Moderate · 45"), then the label's size
-            val valueP = c.ink(if (w < 130f) 13f else 14f, s.ink(right - 30f, y), 600)
+            var valueP = c.ink(if (w < 130f) 13f else 14f, s.ink(right - 30f, y), 600)
             var value = t.second
             var labelP = c.label(s.muted(left + 30f, y), 1f, 10f)
             fun fits() = labelP.measureText(t.first.uppercase()) + 8f + valueP.measureText(value) <= w
             if (!fits()) value = value.substringBefore(" · ")
             if (!fits()) labelP = c.ink(9.5f, labelP.color, 600, tracking = 0.04f)
+            if (!fits()) valueP = c.ink(12f, valueP.color, 600)
             val label = t.first.uppercase().let { if (fits()) it else it.substringBefore(' ') }
             val base = y + Tiles.TEXT
             cv.drawText(fit(label, labelP, w * 0.6f), left, base - (capHeight(valueP) - capHeight(labelP)) / 2, labelP)
@@ -958,7 +988,7 @@ object WeatherPainter : Painter {
         val weekMin = days.minOf { it.min }; val weekMax = days.maxOf { it.max }
         val w = right - left
         val close = w < 130f
-        val withBar = w >= 215f
+        val withBar = w >= 205f
         val dayP = c.ink(if (withBar) 13.5f else if (close) 12f else 12.5f, 0, 500)
         val lowP = c.ink(if (withBar) 13f else 12f, 0, 500).apply { textAlign = Paint.Align.RIGHT }
         val highP = c.ink(if (withBar) 13f else 12f, 0, 600).apply { textAlign = Paint.Align.RIGHT }
@@ -1013,7 +1043,7 @@ object WeatherPainter : Painter {
             val x = cx - (hp.measureText(high) + 4f + op.measureText(low)) / 2
             cv.drawText(high, x, tBase, hp); cv.drawText(low, x + hp.measureText(high) + 4f, tBase, op)
             val a = top + capHeight(lp); val b = tBase - capHeight(hp); val gy = (a + b) / 2
-            Glyphs.sky(cv, Weather.describe(d.code).second, true, cx, gy, minOf(22f, (b - a) * 0.74f), s.ink(cx, gy), s.accent(cx, gy))
+            Glyphs.sky(cv, Weather.describe(d.code).second, true, cx, gy, minOf(22f, (b - a) * 0.66f), s.ink(cx, gy), s.accent(cx, gy))
             if (wet) d.rain?.takeIf { it >= 10 }?.let {
                 cv.drawText("$it%", cx, bottom, c.ink(10.5f, s.accent(cx, bottom), 500).apply { textAlign = Paint.Align.CENTER })
             }
