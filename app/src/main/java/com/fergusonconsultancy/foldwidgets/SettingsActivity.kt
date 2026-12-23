@@ -57,6 +57,11 @@ class SettingsActivity : Activity() {
             runCatching { Matrix.real(this) }.onFailure { android.util.Log.e("FoldWidgets", "real", it) }
             java.io.File(filesDir, "real.done").writeText("1")
         }.start()
+        // Debug builds only: Cielo's real forecast, in the widgets' words (23 Dec 2026, Coro)
+        if (intent.getStringExtra("open") == "coro" && debuggable) Thread {
+            runCatching { Matrix.coro(this) }.onFailure { android.util.Log.e("FoldWidgets", "coro", it) }
+            java.io.File(filesDir, "coro.done").writeText("1")
+        }.start()
         // Debug builds only, for the windows test: --es search <words> fills the weather search once,
         // as if typed (only on a fresh start, so a rebuild can't simply put it back)
         if (saved == null && debuggable) intent.getStringExtra("search")?.let { query = it; intent.removeExtra("search") }
@@ -615,8 +620,8 @@ class ConfigureActivity : Activity() {
                 val now = all.take(2)
                 val waiting = all.drop(2)
                 addView(row("Notes", "A line or two underneath for anything else worth knowing today, such as your next event, rain later or sunset, a late knot in Nodo or the read you're partway through in Dorso. Two on larger widgets, one on smaller ones, none on the smallest." +
-                    (if (now.isNotEmpty()) "\nShowing now: " + now.joinToString("  ·  ") { it.second } else "\nNothing to add right now.") +
-                    (if (waiting.isNotEmpty()) "\nAlso waiting: " + waiting.joinToString("  ·  ") { it.second } else "") +
+                    (if (now.isNotEmpty()) "\nShowing now: " + now.joinToString("  ·  ") { it.text } else "\nNothing to add right now.") +
+                    (if (waiting.isNotEmpty()) "\nAlso waiting: " + waiting.joinToString("  ·  ") { it.text } else "") +
                     "\nTap a note to switch to it for half an hour; Nodo's and Dorso's open their app.",
                     toggle(Momento.notesOn(me, id), "Notes") { on -> Momento.setNotes(me, id, on); Widgets.later { Widgets.render(me, id) } }))
             })
@@ -640,7 +645,7 @@ class ConfigureActivity : Activity() {
         // Weather: what this widget shows beyond its minimum (31 Oct)
         if (Widgets.kindOf(this, id) == Kind.WEATHER) {
             column.addView(eyebrow("Shows"))
-            column.addView(label("Always: the place, the temperature and the conditions. Then, as the widget's size allows, whichever of these you choose, in this order.",
+            column.addView(label("Always: the place, the temperature and the conditions. With rain in sight, Cielo's own words for it: \"Rain from\" at 70% or more, \"Rain likely from\" at 50%, \"A chance of showers around\" at 30%, and on a large widget the dry gap between showers. Then, as the widget's size allows, whichever of these you choose, in this order.",
                 13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
             column.addView(card().apply {
                 WeatherOptions.Item.entries.forEach { item ->

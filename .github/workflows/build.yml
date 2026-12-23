@@ -95,12 +95,13 @@ jobs:
           target: google_apis
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: bash .github/android16.sh
+          script: bash .github/android16.sh && bash .github/coro.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android16
           path: |
+            shots/coro
             a16-*.png
             android16*.txt

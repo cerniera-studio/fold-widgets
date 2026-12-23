@@ -419,27 +419,45 @@ object Momento {
     /** A moment this close to the threshold is worth a note even when it hasn't the face. */
     const val NOTE_AT = 0.45f
 
+    /** One note: its [key] (a moment, or an app's), its words, and shorter ones for where those don't fit. */
+    data class Note(val key: String, val text: String, val short: String? = null)
+
+    /** Coro (23 Dec 2026): what Cielo's glance says of the next twelve hours, from the weather widget's own forecast. */
+    private fun glance(c: Context, now: Long): Coro.Line? = Weather.forecast(c)?.sky?.let { Coro.glance(it, now) }
+
+    /** The morning's weather after Sveglia: today's range, then Cielo's words until midnight, as Mattina has them. */
+    fun morning(high: Double, low: Double, sky: Coro.Line?): Note {
+        val range = "Today ${Weather.deg(high)} / ${Weather.deg(low)}"
+        return when {
+            sky == null -> Note("rain_coming", range)          // nothing known of the rain: don't promise a dry day
+            !sky.wet -> Note("rain_coming", "$range · dry")
+            else -> Note("rain_coming", "$range · ${sky.within}", sky.words)
+        }
+    }
+
     /** At most two notes for widget [id] beside the face [r] shows, most telling first. */
-    fun notes(c: Context, id: Int, r: Reading, now: Long = System.currentTimeMillis()): List<Pair<String, String>> =
+    fun notes(c: Context, id: Int, r: Reading, now: Long = System.currentTimeMillis()): List<Note> =
         candidates(c, id, r, now).take(2)
 
     /**
      * Every note worth showing now, most telling first; [notes] takes the first two. Settings lists
      * the rest as "Also waiting", so a note crowded out isn't mistaken for one missing.
      */
-    fun candidates(c: Context, id: Int, r: Reading, now: Long = System.currentTimeMillis()): List<Pair<String, String>> {
-        if (id < 0) sample?.let { l -> return l.mapIndexed { i, t -> (if (i == 0) "leaving_soon" else "sunset") to t } }
+    fun candidates(c: Context, id: Int, r: Reading, now: Long = System.currentTimeMillis()): List<Note> {
+        if (id < 0) sample?.let { l -> return l.mapIndexed { i, t -> Note(if (i == 0) "leaving_soon" else "sunset", t) } }
         if (r.pinned || !notesOn(c, id)) return emptyList()
         // Quiet hours: only a late knot, which is waiting on you
         if (r.quiet) return knot(c)?.takeIf { it.late }?.let { k ->
-            listOf(NODO_NOTE to ((if (k.lateCount > 1) "${k.lateCount} late knots · " else "Late · ") + k.text)) } ?: emptyList()
+            listOf(Note(NODO_NOTE, (if (k.lateCount > 1) "${k.lateCount} late knots · " else "Late · ") + k.text)) } ?: emptyList()
         val s = signals(c, id, now)
         val zone = java.time.ZoneId.systemDefault()
         fun hm(t: Long) = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(t).atZone(zone))
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         fun isToday(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalDate() == today
-        val out = LinkedHashMap<String, String>()
-        fun note(key: String, text: String?) { if (text != null) out.putIfAbsent(key, text) }
+        val out = LinkedHashMap<String, Note>()
+        fun note(key: String, text: String?) { if (text != null) out.putIfAbsent(key, Note(key, text)) }
+        // The rain in Cielo's words, the same line the weather widget and Cielo itself give (Coro)
+        val rain = glance(c, now)?.takeIf { it.wet }?.words
         // The leave line the music carries comes first, before anything else (a tap brings the agenda)
         r.leave?.let { note("leaving_soon", it) }
         // The morning after Sveglia: Partenza's leave-by for today, then today's weather
@@ -447,8 +465,7 @@ object Momento {
             runCatching { com.cerniera.kit.Partenza.stored(c) }.getOrNull()?.takeIf { it.leaveBy > now && isToday(it.leaveBy) }
                 ?.let { d -> note("leaving_soon", "Leave ${hm(d.leaveBy)} · ${d.driveMin} min drive · ${d.title}") }
             Weather.forecast(c)?.takeIf { now - it.fetched < 6 * 3_600_000L }?.let { fc ->
-                val rain = s.rain?.takeIf { it.chance >= 0.4f && isToday(it.startsAt) }?.let { "rain from ${hm(it.startsAt)}" } ?: "dry"
-                note("rain_coming", "Today ${Weather.deg(fc.high)} / ${Weather.deg(fc.low)} · $rain")
+                out.putIfAbsent("rain_coming", morning(fc.high, fc.low, fc.sky?.let { Coro.today(it, now) }))
             }
         }
         // Moments nearly sure enough, whose face isn't the one showing
@@ -456,7 +473,7 @@ object Momento {
             .forEach { m ->
                 note(m.kind.id, when (m.kind) {
                     Moments.LEAVING_SOON -> s.event?.let { "${hm(it.start)} · ${it.title}" }
-                    Moments.RAIN_COMING -> s.rain?.let { "Rain from ${hm(it.startsAt)}" }
+                    Moments.RAIN_COMING -> rain
                     Moments.OCCASION -> s.occasion?.let { "Today · ${it.title}" }
                     Moments.SUNSET -> m.why
                     Moments.LISTENING -> s.playing?.let { (if (it.playing) "Playing · " else "Paused · ") + it.title }
@@ -472,8 +489,7 @@ object Momento {
             note("leaving_soon", s.event?.takeIf { isToday(it.start) }?.let { "${hm(it.start)} · ${it.title}" })
         }
         if (r.face != Kind.WEATHER) {
-            note("rain_coming", s.rain?.takeIf { it.chance >= 0.4f && isToday(it.startsAt) && it.startsAt > now - 15 * 60_000L }
-                ?.let { "Rain from ${hm(it.startsAt)}" })
+            if (allowed(c, Moments.RAIN_COMING)) note("rain_coming", rain)
             runCatching { com.cerniera.kit.Sky.day(s.place, today, zone).sunset?.toEpochMilli() }.getOrNull()
                 ?.takeIf { now < it && it - now < 3 * 3_600_000L }?.let { note("sunset", "Sunset ${hm(it)}") }
         }
@@ -482,33 +498,28 @@ object Momento {
         reading(c)?.let { d -> note(DORSO_NOTE, "Carry on · ${d.title} · ${d.minutesLeft} min left") }
         if (k != null && !k.late) note(NODO_NOTE, "${hm(k.due)} · ${k.text}")
         // Never a note for what the face already is
-        return out.entries.filter { e -> Moments.of(e.key)?.let { FACE[it] } != r.face }.map { it.key to it.value }
+        return out.values.filter { n -> Moments.of(n.key)?.let { FACE[it] } != r.face }
     }
 
     // ---- The day strip (12 Dec 2026) ------------------------------------------------------------
     //
     // On a Momento with room to spare (the main screen's), a line along the very foot: the next twelve
     // hours, now at the left. Today's events are ticks (the next one in the finish's light and taller),
-    // rain of 40% or more is a run of beads under the line, sunset a small half sun, the hours every
-    // three. The cover's narrower Momento stays lean: the face and one note.
+    // rain is a run of streaks under the line, in the same three steps as its words (Coro, 23 Dec 2026:
+    // close at 70%, more open at 50%, short and faint for a chance of showers from 30%), sunset a small
+    // half sun, the hours every three. The cover's narrower Momento stays lean: the face and one note.
 
-    class Strip(val from: Long, val to: Long, val events: List<Long>, val rain: List<Long>, val sunset: Long?)
+    /** [rain]: each wet hour, and its chance. */
+    class Strip(val from: Long, val to: Long, val events: List<Long>, val rain: List<Pair<Long, Int>>, val sunset: Long?)
 
     fun strip(c: Context, id: Int, now: Long = System.currentTimeMillis()): Strip {
         val to = now + 12 * 3_600_000L
         val events = runCatching { Agenda.ahead(c, id).filter { !it.allDay && it.begin in now..to }.map { it.begin } }.getOrDefault(emptyList())
         val rain = runCatching {
-            val fc = Weather.forecast(c)?.takeIf { now - it.fetched < 6 * 3_600_000L } ?: return@runCatching emptyList<Long>()
-            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
-            val thisHour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-            fc.hours.take(13).mapIndexedNotNull { i, h ->
-                if ((h.rain ?: 0) < 40) return@mapIndexedNotNull null
-                val ahead = Math.floorMod(h.hour - thisHour, 24).let { if (i > 0 && it == 0) 24 else it }
-                java.util.Calendar.getInstance().apply {
-                    timeInMillis = now; set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-                    add(java.util.Calendar.HOUR_OF_DAY, ahead)
-                }.timeInMillis
-            }
+            val h = Weather.forecast(c)?.sky ?: return@runCatching emptyList<Pair<Long, Int>>()
+            val n = h.at(now)
+            if (n < 0) emptyList()
+            else (n until minOf(n + 13, h.chance.size)).filter { h.chance[it] >= Coro.CHANCE }.map { h.epoch(it) to h.chance[it] }
         }.getOrDefault(emptyList())
         val zone = java.time.ZoneId.systemDefault()
         val set = runCatching { com.cerniera.kit.Sky.day(sky(c), java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), zone).sunset?.toEpochMilli() }
@@ -523,6 +534,7 @@ object Momento {
         private const val ROW = 20f
         private const val INSET = 14f   // the family's one inset (Kit Grammar)
         private const val STRIP = 34f
+        private const val SECOND = 15f  // a note's second line
 
         /**
          * The next twelve hours along the foot, from [top] down, at scale [k]: the hours above the line,
@@ -554,10 +566,15 @@ object Momento {
             }
             // Rain: fine streaks slanting down from just under the line, across each wet hour
             p.strokeWidth = 0.9f * k
-            st.rain.forEach { h ->
-                var bx = x(h) + 1.5f * k; val end = x(h + 3_600_000L)
-                p.color = s.muted(bx, y + 5f * k)
-                while (bx <= end) { canvas.drawLine(bx, y + 3f * k, bx - 1.4f * k, y + 7.5f * k, p); bx += 3.5f * k }
+            st.rain.forEach { (h, chance) ->
+                val near = (if (chance >= Coro.SURE) 3.5f else if (chance >= Coro.LIKELY) 5f else 6.5f) * k
+                // A whole number to the hour, so the streaks run on evenly from one wet hour into the next
+                val hour = (x1 - x0) / 12f
+                val gap = hour / Math.round(hour / near).coerceAtLeast(1)
+                val fall = if (chance >= Coro.LIKELY) 1f else 0.6f
+                var bx = x(h) + gap / 2f; val end = x(h + 3_600_000L)
+                p.color = s.muted(bx, y + 5f * k).let { if (chance >= Coro.LIKELY) it else (it and 0x00FFFFFF) or (((it ushr 24) * 7 / 10) shl 24) }
+                while (bx <= end) { canvas.drawLine(bx, y + 3f * k, bx - 1.4f * fall * k, y + (3f + 4.5f * fall) * k, p); bx += gap }
             }
             // Sunset: a half sun resting on the line
             st.sunset?.let { st0 ->
@@ -576,17 +593,18 @@ object Momento {
         }
 
         override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface): Scene {
-            val r = read(c, id)
+            val now = Sample.now()
+            val r = read(c, id, now)
             // Two notes from 190 dp tall; one, on a single line, from 150 dp (21 Nov 2026: Mechack's
             // usual Momento is about 165 dp tall); below that the face stays whole
             // The cover's narrower Momento stays lean (12 Dec 2026): the face, and one note at most
             val notes = when {
                 s.w < 150f || s.h < 150f -> emptyList()
-                s.h < 190f || s.w < 300f -> notes(c, id, r).take(1)
-                else -> notes(c, id, r)
+                s.h < 190f || s.w < 300f -> notes(c, id, r, now).take(1)
+                else -> notes(c, id, r, now)
             }
             // The main screen's roomy Momento adds the day strip along its foot (not in quiet hours: they stay still)
-            val strip = if (roomy(s) && !r.pinned && !r.quiet) strip(c, id) else null
+            val strip = if (roomy(s) && !r.pinned && !r.quiet) strip(c, id, now) else null
             // The strip grows with the widget, as the face does (12 Dec 2026: at a fixed 30 dp it was lost on a large Momento)
             val k = (s.w / 300f).coerceIn(1f, 1.8f)
             val stripH = if (strip != null) STRIP * k else 0f
@@ -594,9 +612,16 @@ object Momento {
             // Side by side when both fit half the width, otherwise one under the other
             val p = c.meta(0)
             val half = (s.w - INSET * 2 - 16f) / 2f
-            val sideBySide = notes.size == 1 || notes.all { p.measureText(it.second) + 10f <= half }
+            val sideBySide = notes.size == 1 || notes.all { p.measureText(it.text) + 10f <= half }
             val rows = if (notes.isEmpty()) 0 else if (sideBySide) 1 else notes.size
-            val band = (if (rows > 0) rows * ROW + 16f else 8f) + stripH
+            // The rain's words are never cut short of their hour (Coro): the shorter form where there is one,
+            // and on a narrow Momento a second line
+            val full = s.w - INSET * 2 - 10f
+            fun words(n: Note, width: Float) = if (n.short != null && p.measureText(n.text) > width) n.short else n.text
+            val two = notes.singleOrNull()?.takeIf { it.key == Moments.RAIN_COMING.id }?.let { words(it, full) }
+                ?.takeIf { p.measureText(it) > full && fitsWhole(it, p, full, 2) }?.let { even(it, p, full, 2) }
+            val more = if (two != null) SECOND else 0f
+            val band = (if (rows > 0) rows * ROW + 16f + more else 8f) + stripH
             // The face, in the room above the notes
             val above = com.cerniera.kit.Surface(s.finish, s.ground, s.w, s.h - band, s.radius, s.hairline)
             canvas.save(); canvas.clipRect(0f, 0f, s.w, s.h - band)
@@ -611,7 +636,8 @@ object Momento {
             strip?.let { drawStrip(c, canvas, s, it, s.h - stripH, k) }
             val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             val hits = mutableListOf<Hit>()
-            notes.forEachIndexed { i, (key, n) ->
+            notes.forEachIndexed { i, note ->
+                val key = note.key
                 val x = if (sideBySide) INSET + i * (half + 16f) else INSET
                 val rowTop = top + 8f + (if (sideBySide) 0 else i) * ROW
                 val width = (if (sideBySide && notes.size > 1) half else s.w - INSET * 2) - 10f
@@ -620,10 +646,11 @@ object Momento {
                 canvas.drawCircle(x + 2f, cy, 2f, dot)
                 // The leave line the music carries is set in the finish's light: it's the one to act on
                 val tp = c.meta(if (r.leave != null && key == "leaving_soon") s.accent(x + 10f, cy) else s.ink(x + 10f, cy))
-                val text = fit(n, tp, width)
-                canvas.drawText(text, x + 10f, cy + capHeight(tp) / 2f, tp)
+                val n = words(note, width)
+                if (two != null) two.forEachIndexed { l, t -> canvas.drawText(t, x + 10f, cy + capHeight(tp) / 2f + l * SECOND, tp) }
+                else canvas.drawText(fit(n, tp, width), x + 10f, cy + capHeight(tp) / 2f, tp)
                 // A tap on a note swaps to its face (and teaches Momento); the row is the target
-                val area = android.graphics.RectF(x - 6f, rowTop, x + width + 16f, rowTop + ROW + 4f)
+                val area = android.graphics.RectF(x - 6f, rowTop, x + width + 16f, rowTop + ROW + 4f + more)
                 // Nodo's and Dorso's notes open their app; the others swap the face (and teach Momento)
                 val opens = opens(c, key)
                 hits += if (opens != null) Hit(area, Act.Open(intent = opens), n)

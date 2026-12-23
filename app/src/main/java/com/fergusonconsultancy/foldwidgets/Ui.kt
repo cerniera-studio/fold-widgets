@@ -107,6 +107,30 @@ fun Context.screen(): Pair<ScrollView, LinearLayout> {
 }
 
 /**
+ * What every finish tile is drawn over, made once and shared (23 Dec 2026). Each tile had made and blurred
+ * its own copy as the page opened, over a dozen times on the main thread, and on a busy emulator that alone
+ * held Settings for five seconds: Android 16 closed it as not responding.
+ */
+private object SwatchGround {
+    // The ground: warm stone fading to a dark photograph-like green, crossed by fine diagonal
+    // bands (1 Nov). On a smooth ground frost and clear glass looked identical; over detail,
+    // Vetro visibly softens it and Cristallo shows it sharp, as on the home screen
+    val picture: Bitmap by lazy { Bitmap.createBitmap(192, 160, Bitmap.Config.ARGB_8888).also {
+        val g = Canvas(it)
+        g.drawRect(0f, 0f, 192f, 160f, Paint().apply {
+            shader = LinearGradient(0f, 0f, 192f, 160f, intArrayOf(0xFFEDE6D8.toInt(), 0xFFC9B79A.toInt(), 0xFF2B3A2F.toInt(), 0xFF101613.toInt()),
+                floatArrayOf(0f, 0.42f, 0.58f, 1f), Shader.TileMode.CLAMP)
+        })
+        val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3f; color = 0x4D000000 }
+        val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2f; color = 0x40FFFFFF }
+        var x = -160f
+        while (x < 192f) { g.drawLine(x, 160f, x + 160f, 0f, band); g.drawLine(x + 7f, 160f, x + 167f, 0f, light); x += 16f }
+    } }
+    /** That picture as the finishes read it: its zones, and its frosted copies. */
+    val read: Ground by lazy { Ground.of(picture, 0, true) }
+}
+
+/**
  * A finish shown as a tile of itself: a small widget over a ground that is bright on one side and
  * dark on the other, so an adaptive finish shows both its faces at once. The chosen one is ringed.
  */
@@ -132,27 +156,14 @@ class FinishTile(c: Context, val finish: Finish?, var chosen: Boolean, onPick: (
         private fun paintTile(canvas: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
             if (w <= 0f) return
-            // The ground: warm stone fading to a dark photograph-like green, crossed by fine diagonal
-            // bands (1 Nov). On a smooth ground frost and clear glass looked identical; over detail,
-            // Vetro visibly softens it and Cristallo shows it sharp, as on the home screen
-            val ground = Bitmap.createBitmap(192, 160, Bitmap.Config.ARGB_8888).also {
-                val g = Canvas(it)
-                g.drawRect(0f, 0f, 192f, 160f, Paint().apply {
-                    shader = LinearGradient(0f, 0f, 192f, 160f, intArrayOf(0xFFEDE6D8.toInt(), 0xFFC9B79A.toInt(), 0xFF2B3A2F.toInt(), 0xFF101613.toInt()),
-                        floatArrayOf(0f, 0.42f, 0.58f, 1f), Shader.TileMode.CLAMP)
-                })
-                val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3f; color = 0x4D000000 }
-                val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2f; color = 0x40FFFFFF }
-                var x = -160f
-                while (x < 192f) { g.drawLine(x, 160f, x + 160f, 0f, band); g.drawLine(x + 7f, 160f, x + 167f, 0f, light); x += 16f }
-            }
+            val ground = SwatchGround.picture
             canvas.drawBitmap(ground, null, RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
             val f = finish ?: Prefs.defaultFinish(context)
             val d = resources.displayMetrics.density
             val inset = 12f * d
             canvas.save(); canvas.translate(inset, inset); canvas.scale(d, d)
             val sw = (w - 2 * inset) / d; val sh = (h - 2 * inset) / d
-            val s = Surface(f, Ground.of(ground, 0, true), sw, sh, 14f, 1f / d)
+            val s = Surface(f, SwatchGround.read, sw, sh, 14f, 1f / d)
             s.paint(canvas)
             val p = context.ink(15f, s.ink(sw * 0.25f, sh * 0.5f), 500)
             canvas.drawText("Aa", 10f, sh / 2 + 5f, p)

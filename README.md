@@ -11,7 +11,7 @@ Necessaria.
 | Music | Small | Whatever is playing, from whichever player is active: Spotify, Poweramp, any app with a media session |
 | Music · large | Large | The same, with large artwork and the title in Italiana |
 | Agenda / Agenda · small | Large / small | Today's date, then the next two weeks from your calendars. Leave and trips say when they end, and their colour runs down past the days inside them |
-| Weather / Weather · large | Small / large | Open-Meteo: temperature, sky, the day's range; the coming hours on the large one |
+| Weather / Weather · large | Small / large | Open-Meteo: temperature, sky, the day's range; the coming hours on the large one. With rain in sight, Cielo's own words for it, and on the large one the dry gap between showers |
 | Month / Month · large | Small / large | The month, Monday first, today a filled disc, busy days dotted, anything longer than a day a fine line from its first day to its last |
 | Storage | Small | Share used as fine arcs that sweep as far as the share, GB free beneath |
 
