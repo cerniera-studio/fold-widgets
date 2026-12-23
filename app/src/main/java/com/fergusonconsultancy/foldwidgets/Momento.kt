@@ -206,7 +206,7 @@ object Momento {
     }
 
     fun read(c: Context, id: Int, now: Long = System.currentTimeMillis()): Reading {
-        if (Sample.on && id < 0) return Reading(emptyList(), null, Kind.AGENDA, false)
+        if (Sample.on && id < 0) return Reading(emptyList(), null, Sample.face, false)
         pinned(c, id)?.let { return Reading(emptyList(), null, it, true) }
         val sig = signals(c, id, now)
         // Something playing in a followed player (Spotify, Poweramp, whatever Settings › Music follows)
@@ -594,7 +594,7 @@ object Momento {
         // ---- 5x6: the face, then the others a tap away, then the hours ahead (24 Dec 2026) ----------
 
         /** One of the other faces, or an app's note, as a row along the foot. */
-        private class Way(val label: String, val text: String, val act: Act, val go: String, val light: Boolean = false)
+        private class Way(val label: String, val text: String, val act: Act, val go: String, val light: Boolean = false, val short: String = text)
 
         /**
          * What else there is, most telling first: a late knot, then each face not showing with what it would
@@ -621,7 +621,7 @@ object Momento {
             }
             if (r.face != Kind.MUSIC && Media.allowed(c)) {
                 val np = runCatching { Media.now(c) }.getOrNull()
-                faces += Way("Music", np?.let { it.title.ifEmpty { it.app } + if (it.artist.isNotEmpty()) " · ${it.artist}" else "" } ?: "Nothing playing", swap(Moments.LISTENING), "Show") to (np != null)
+                faces += Way("Music", np?.let { it.title.ifEmpty { it.app } + if (it.artist.isNotEmpty()) " · ${it.artist}" else "" } ?: "Nothing playing", swap(Moments.LISTENING), "Show", short = np?.title?.ifEmpty { np.app } ?: "Nothing playing") to (np != null)
             }
             val late = notes.firstOrNull { it.key == NODO_NOTE && (it.text.startsWith("Late") || it.text.contains("late knots")) }
             val rest = notes.filter { it != late && (it.key == NODO_NOTE || it.key == DORSO_NOTE) }
@@ -658,7 +658,8 @@ object Momento {
                 canvas.drawPath(android.graphics.Path().apply { moveTo(ax, mid); lineTo(ax + arrow, mid); moveTo(ax + arrow - 3.6f * k, mid - 3.6f * k); lineTo(ax + arrow, mid); lineTo(ax + arrow - 3.6f * k, mid + 3.6f * k) }, a)
                 val x = p + 72f * k; val room = ax - 6f * k - gp.measureText(way.go) - 14f * k - x
                 val tp = c.ink(13f * k, if (way.light) s.accent(x + 40f, mid) else s.ink(x + 40f, mid), 500)
-                canvas.drawText(com.cerniera.kit.Grammar.words(way.text, tp, room) ?: fit(way.text, tp, room), x, mid + capHeight(tp) / 2, tp)
+                val t = if (tp.measureText(way.text) <= room) way.text else way.short
+                canvas.drawText(com.cerniera.kit.Grammar.words(t, tp, room) ?: fit(t, tp, room), x, mid + capHeight(tp) / 2, tp)
                 hits += Hit(android.graphics.RectF(0f, y, s.w, y + WAY * k), way.act, "${way.go} ${way.label}: ${way.text}")
                 y += WAY * k
             }

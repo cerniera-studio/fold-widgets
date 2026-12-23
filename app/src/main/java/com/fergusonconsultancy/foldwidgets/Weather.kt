@@ -473,7 +473,7 @@ object WeatherPainter : Painter {
         val g = (w * 0.32f).coerceIn(18f, 34f)
         val tp = figure(c, s, fc.temp, p + 20f, (top + end) / 2, 72f, w - g - 8f, end - top)
         val ink = BigTemp.inkHeight(tp, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, top + (end - top - ink) / 2 + ink - BigTemp.below(tp, fc.temp), tp)
+        BigTemp.draw(cv, fc.temp, p, top + (end - top - ink) / 2 + ink - BigTemp.below(tp, fc.temp), tp)
         sky(cv, s, fc, right - g / 2, (top + end) / 2, g)
     }
 
@@ -530,7 +530,7 @@ object WeatherPainter : Painter {
         val big = g + slack * 0.6f
         sky(cv, s, fc, cx, y + big / 2, big); y += big + 6f + slack / 2
         y += BigTemp.above(tp, fc.temp)
-        BigTemp.draw(cv, fc.temp, cx - tp.measureText(BigTemp.number(fc.temp)) / 2, y, tp); y += BigTemp.below(tp, fc.temp)
+        BigTemp.draw(cv, fc.temp, cx - BigTemp.across(tp, fc.temp) / 2, y, tp); y += BigTemp.below(tp, fc.temp)
         if (withRange) { y += 9f + slack / 3 + 8f; Sliver.centred(cv, span, cx, y, lineP) }
         rain?.let { y += 9f + slack / 3; it.drawCentred(cv, cx, y, s.accent(cx, y)); y += it.height - 5f }
 
@@ -597,7 +597,7 @@ object WeatherPainter : Painter {
         val line = say.rain?.let { whole(c, it, textW, 1, sizes) }
         if (textW >= 72f && (if (say.rain != null) line != null else wordsP.measureText(words) <= textW) && placeP.measureText(place.name) <= textW) {
             val ink = BigTemp.inkHeight(rowP, fc.temp)
-            BigTemp.draw(cv, fc.temp, p - 1f, (s.h - ink) / 2 + ink - BigTemp.below(rowP, fc.temp), rowP)
+            BigTemp.draw(cv, fc.temp, p, (s.h - ink) / 2 + ink - BigTemp.below(rowP, fc.temp), rowP)
             sky(cv, s, fc, right - g / 2, s.h / 2, g)
             val three = withRange && inner >= 48f
             val step = 18f
@@ -614,7 +614,7 @@ object WeatherPainter : Painter {
         val top = p + capHeight(placeP) + 8f
         val tp = figure(c, s, fc.temp, p + 20f, bottom - 10f, 64f, s.w * 0.42f, bottom - top)
         val tail = BigTemp.below(tp, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, bottom - tail, tp)
+        BigTemp.draw(cv, fc.temp, p, bottom - tail, tp)
         val room = right - (p + BigTemp.width(tp, fc.temp) + 10f)
         val rain = say.rain?.let { whole(c, it, room, 1, sizes + 11f) ?: whole(c, it, room, 2, sizes + 11f) }
         var base = bottom
@@ -636,7 +636,7 @@ object WeatherPainter : Painter {
         val v = maxOf(p, 12f)
         val tempP = figure(c, s, fc.temp, p + 30f, s.h / 2, minOf(s.h * 0.56f, 84f), s.w * 0.26f, (s.h - 2 * v) * 0.86f)
         val ink = BigTemp.inkHeight(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, (s.h - ink) / 2 + ink - BigTemp.below(tempP, fc.temp), tempP)
+        BigTemp.draw(cv, fc.temp, p, (s.h - ink) / 2 + ink - BigTemp.below(tempP, fc.temp), tempP)
         var x = p + BigTemp.width(tempP, fc.temp) + 14f
         // Place, conditions and the range, stacked beside the temperature
         val placeP = c.ink(14.5f, s.ink(x + 40f, s.h / 2 - 12f), 600)
@@ -788,7 +788,7 @@ object WeatherPainter : Painter {
         }
         val base = topBlock + 12f + BigTemp.above(tempP, fc.temp)
         val tail = BigTemp.below(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, left - 2f, base, tempP)
+        BigTemp.draw(cv, fc.temp, left, base, tempP)
         val lineP = c.meta(s.muted(left + 60f, base + 14f))
         val at = base + tail + 13f + capHeight(lineP)
         // With words above it, the range shows only where it still clears the foot
@@ -854,7 +854,7 @@ object WeatherPainter : Painter {
         val ink = BigTemp.inkHeight(tp, fc.temp)
         val tail = BigTemp.below(tp, fc.temp)
         val end = foot ?: maxOf(top + ink, under + words() - 6f)
-        BigTemp.draw(cv, fc.temp, left - 2f, end - tail, tp)
+        BigTemp.draw(cv, fc.temp, left, end - tail, tp)
         // From the foot up
         var y = end
         fun line(t: String) { cv.drawText(t, right - lineP.measureText(t), y, lineP); y -= step }
@@ -899,7 +899,7 @@ object WeatherPainter : Painter {
         val tempP = figure(c, s, fc.temp, left + w * 0.3f, top + 20f, most, w, bottom - top - lineH)
         val base = top + BigTemp.above(tempP, fc.temp)
         val end = base + BigTemp.below(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, left - 1f, base, tempP)
+        BigTemp.draw(cv, fc.temp, left, base, tempP)
         val g = minOf(34f, w - BigTemp.width(tempP, fc.temp) - 8f)
         if (g >= 18f) sky(cv, s, fc, right - g / 2, base - g * 0.40f, g)
         if (!showRange) return Head(end, false)
@@ -943,7 +943,7 @@ object WeatherPainter : Painter {
         val bottom = s.h - p - (if (parts.isEmpty()) 0f else lineP.textSize * 1.6f + 4f * k)
         // As large as fits both the height left and the width, judged by the figures' real ink, tails included
         val tp = figure(c, s, fc.temp, p + w / 3, (top + bottom) / 2, 220f * k, if (beside) w else w - g - 10f, bottom - top)
-        BigTemp.draw(cv, fc.temp, p - 2f, bottom - BigTemp.below(tp, fc.temp), tp)
+        BigTemp.draw(cv, fc.temp, p, bottom - BigTemp.below(tp, fc.temp), tp)
         // On the figure's own line, its foot a little above where the cloud's would be drawn
         if (!beside) sky(cv, s, fc, right - g / 2, bottom - BigTemp.below(tp, fc.temp) - g * 0.40f, g)
         if (parts.isNotEmpty()) {
@@ -1253,7 +1253,9 @@ object BigTemp {
         return r
     }
     private fun ringD(p: Paint, t: Double) = (ink(p, t).height() * 0.16f).coerceIn(5f, 12f)
-    fun width(p: Paint, t: Double) = ink(p, t).right + ringD(p, t) * 1.05f
+    /** The number's own width, ink to ink. */
+    fun across(p: Paint, t: Double) = ink(p, t).width()
+    fun width(p: Paint, t: Double) = across(p, t) + ringD(p, t) * 1.05f
     /** How far the figures reach below the baseline (0 for lining figures). */
     fun below(p: Paint, t: Double): Float = maxOf(0f, ink(p, t).bottom)
     /** How far they reach above it. */
@@ -1261,11 +1263,12 @@ object BigTemp {
     /** The ink's full height: from the top of the tallest figure to the lowest tail. */
     fun inkHeight(p: Paint, t: Double): Float = above(p, t) + below(p, t)
     fun draw(cv: Canvas, t: Double, x: Float, base: Float, p: Paint) {
-        cv.drawText(number(t), x, base, p)
-        val b = ink(p, t); val d = ringD(p, t)
+        // The ink itself stands on the margin: a 1 carries space before it, and had stood in from the words above
+        val b = ink(p, t); val d = ringD(p, t); val at = x - b.left
+        cv.drawText(number(t), at, base, p)
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; color = p.color; strokeWidth = (b.height() * 0.03f).coerceIn(1.15f, 2.2f)
         }
-        cv.drawCircle(x + b.right + d * 0.55f, base + b.top + d * 0.55f, d / 2f - ring.strokeWidth / 2f, ring)
+        cv.drawCircle(at + b.right + d * 0.55f, base + b.top + d * 0.55f, d / 2f - ring.strokeWidth / 2f, ring)
     }
 }

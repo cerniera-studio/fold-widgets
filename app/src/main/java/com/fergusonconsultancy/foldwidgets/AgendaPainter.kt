@@ -195,6 +195,8 @@ object AgendaPainter : Painter {
         val headW = (if (wide) s.w * 0.34f else s.w - p) - tx
         val dayP = c.ink(if (bare) 13f else 15f, s.ink(tx + 30f, p + 6f), 600)
         val monthP = c.meta(s.muted(tx + 30f, p + capNum), 1f, 13f)
+        // The month clear of the day above it: a y had run into the D of December (24 Dec 2026)
+        val monthAt = maxOf(capNum, 1f + capHeight(dayP) + 9f + capHeight(monthP))
         // The day in full where it fits, else its short name: never cut ("Wedne…")
         fun weekday(room: Float): String = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time).takeIf { dayP.measureText(it) <= room }
             ?: fit(SimpleDateFormat("EEE", Locale.getDefault()).format(cal.time), dayP, room)
@@ -206,9 +208,9 @@ object AgendaPainter : Painter {
             canvas.textTop(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, colW), p, y0 + dayP.textSize * 1.35f, monthP)
         } else {
             canvas.textTop(weekday(headW), tx, p + 1f, dayP)
-            canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + capNum, monthP)
+            canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + monthAt, monthP)
         }
-        val headBottom = p + capNum
+        val headBottom = p + if (bare || wide) capNum else monthAt
 
         if (!Agenda.allowed(c)) {
             val noteP = c.ink(13f, s.muted(s.w / 2, headBottom + 30f), 450)
@@ -338,13 +340,14 @@ object AgendaPainter : Painter {
             // The fullest wording that stands whole: the day and the time, then either alone
             val says = when {
                 o.span -> listOf(if (o.day == todayKey && o.first < todayKey) "To " + Campata.date(o.last).format(ee) else "$d–${Campata.date(o.last).format(ee)}", d)
-                o.day == todayKey -> listOf(if (o.allDay) "All day" else if (o.begin <= now) "Now" else t)
+                o.day == todayKey -> if (o.allDay) listOf("All day", "Today") else if (o.begin <= now) listOf("Now")
+                    else listOf(t, java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(o.begin)))
                 o.allDay -> listOf(d)
                 else -> listOf("$d $t", d)
             }
             val accent = s.accent(x + tw / 2, y + used)
             val found = says.firstNotNullOfOrNull { v -> Sliver.line(c, v, accent, tw, listOf(11f, 10.5f, 10f), 600)?.let { v to it } } ?: (says.last() to c.ink(10f, accent, 600))
-            val (titleP, lines) = Sliver.set(c, o.title, s.ink(x + tw / 2, y + used + 12f), tw, 2, listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f), 500)
+            val (titleP, lines) = Sliver.set(c, o.title, s.ink(x + tw / 2, y + used + 12f), tw, if (tw < 50f) 3 else 2, listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f), 500)
             val card = Card(o, fit(found.first, found.second, tw), found.second, titleP, lines)
             if (used + card.height > bottom - y) break
             cards += card; used += card.height + 14f

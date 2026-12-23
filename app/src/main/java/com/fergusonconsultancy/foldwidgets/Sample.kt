@@ -36,6 +36,9 @@ object Sample {
     /** Longer words than the usual samples', for the pictures that prove nothing is cut (24 Dec 2026). */
     @Volatile var long = false
 
+    /** The face a sample Momento shows. */
+    @Volatile var face = Kind.AGENDA
+
     fun place() = if (long) Place("West Yorkshire", 53.8, -1.55) else Place("Lisbon", 38.72, -9.14)
 
     /**

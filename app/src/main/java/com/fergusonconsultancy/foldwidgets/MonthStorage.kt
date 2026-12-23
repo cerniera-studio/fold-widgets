@@ -191,10 +191,12 @@ object MonthPainter : Painter {
             Sliver.rule(cv, s, p, top); top += 6f
         }
         val rh = (foot - top) / 7
-        val size = minOf(17f, rh * 0.52f)
+        val size = minOf(if (w < 70f) 15f else 17f, rh * 0.52f)
         // The letter and the number keep together on a wider sliver
-        val inset = maxOf(4f, (w - 76f) / 2)
-        val lx = p + inset + 5f; val nx = s.w - p - inset - size * 0.75f; val mx = (lx + nx) / 2 - 1f
+        val inset = maxOf(1f, (w - 76f) / 2)
+        val lx = p + inset + 5f; val nx = s.w - p - inset - size * 0.92f
+        // Midway between the letter and the disc
+        val mx = (lx + 5f + nx - size * 0.92f) / 2
         val px = 1.1f / s.hairline
         fun y(i: Int) = top + rh * (i + 0.5f)
         // The spans down the middle, from the first of their days here to the last

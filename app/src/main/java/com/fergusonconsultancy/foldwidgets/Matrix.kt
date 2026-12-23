@@ -82,11 +82,11 @@ object Matrix {
         fun all(set: String) {
             for (s in ORIENTATIONS) {
                 for (cls in listOf("MusicLarge", "AgendaLarge", "WeatherLarge", "MonthLarge")) shoot("$set-${cls.lowercase()}", previewId(cls), Widgets.kindForClass(cls)!!, s)
-                for (key in listOf("listening", "leaving_soon", "rain_coming")) {
-                    Prefs.of(c).edit().putString("momento_swap_$momento", "$key@${System.currentTimeMillis() + 600_000L}@0@was").commit()
-                    shoot("$set-momento-$key", momento, Kind.MOMENTO, s)
+                for (face in listOf(Kind.MUSIC, Kind.AGENDA, Kind.WEATHER, Kind.MONTH)) {
+                    Sample.face = face
+                    shoot("$set-momento-${face.name.lowercase()}", momento, Kind.MOMENTO, s)
                 }
-                Prefs.of(c).edit().remove("momento_swap_$momento").commit()
+                Sample.face = Kind.AGENDA
             }
         }
         try {
@@ -94,7 +94,7 @@ object Matrix {
             all("long")
             Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.RUNNING
             all("run")
-        } finally { Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.USUAL }
+        } finally { Sample.face = Kind.AGENDA; Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.USUAL }
         File(dir, "faults.txt").writeText(report.distinct().joinToString("\n") + "\n")
     }
 
