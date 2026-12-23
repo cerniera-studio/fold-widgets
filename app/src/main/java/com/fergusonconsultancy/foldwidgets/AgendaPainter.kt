@@ -400,6 +400,32 @@ object AgendaPainter : Painter {
      * there is height, the seven days to come with a dot for each calendar that has something in them.
      */
     private fun diaryPage(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec, hits: ArrayList<Hit>): Scene {
+        // Set out once unseen, to learn where the diary begins and what it can hold. At rest it ends on a whole
+        // entry, never through one or on a day's name with nothing under it (24 Dec 2026); the height left over
+        // opens the four gaps above it alike, so none of it lies empty at the foot.
+        val plan = diaryAt(c, id, Canvas(), s, spec, ArrayList(hits), 0f)
+        if (plan.listTop < 0f) return diaryAt(c, id, canvas, s, spec, hits, 0f)
+        val foot = if (plan.listBottom >= 0f) plan.listBottom else s.h - 6f
+        val k = spec.w / s.w
+        val list = listed(c, id, spec.w, spec.h)
+        val st = rowStyle(c, s, k, Widgets.detailed(c, id), list)
+        var y = plan.listTop; var end = y; var whole = true
+        for (r in list) {
+            y += st.height(r.event, r.first, r.event?.let { setTitle(c, st, it, s.w).count } ?: 1)
+            if (y > foot) { whole = false; break }
+            if (r.event != null) end = y
+        }
+        if (whole || end <= plan.listTop) return diaryAt(c, id, canvas, s, spec, hits, 0f)
+        val spare = foot - end
+        // A few dp beneath the last entry, for the edge that says there is more to scroll to
+        val slack = minOf(6f, spare)
+        val extra = (spare - slack) / 4
+        val scene = diaryAt(c, id, canvas, s, spec, hits, extra)
+        return Scene(scene.hits, listTop = scene.listTop, listBottom = scene.listTop + (end - plan.listTop) + slack)
+    }
+
+    /** The diary's page, its four upper gaps opened by [extra] each. */
+    private fun diaryAt(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec, hits: ArrayList<Hit>, extra: Float): Scene {
         val p = spec.pad; val right = s.w - p; val now = System.currentTimeMillis()
         val cal = Calendar.getInstance(); val todayKey = Agenda.dayKey(cal)
         val events = Agenda.ahead(c, id)
@@ -435,8 +461,8 @@ object AgendaPainter : Painter {
                 canvas.drawText(n, x + 11f, dy + block, legP); x += 11f + legP.measureText(n) + 12f
             }
         }
-        var y = p + headH + 15f
-        Sliver.rule(canvas, s, p, y); y += 15f
+        var y = p + headH + 15f + extra
+        Sliver.rule(canvas, s, p, y); y += 15f + extra
         if (!Agenda.allowed(c)) {
             canvas.textTop("Tap to show your calendar", p, y, c.statement(s.ink(p + 80f, y)))
             hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
@@ -467,7 +493,7 @@ object AgendaPainter : Painter {
             hits += Hit(RectF(0f, y - 12f, s.w, end + 12f), Act.Open(intent = Agenda.openEvent(c, o)), o.title)
             y = end
         }
-        y += 15f; Sliver.rule(canvas, s, p, y)
+        y += 15f + extra; Sliver.rule(canvas, s, p, y)
         // The seven days to come
         var foot = -1f
         if (spec.h >= 450f) {
@@ -488,11 +514,10 @@ object AgendaPainter : Painter {
             }
         }
         if (events.size <= 1) return Scene(hits)
-        return Scene(hits, listTop = y + 13f, listBottom = foot)
+        return Scene(hits, listTop = y + 13f + extra, listBottom = foot)
     }
 
-    /** A row of the agenda: a day's heading'''
- or an event, with the pieces of any span's line that pass it. */
+    /** A row of the agenda: a day's heading or an event, with the pieces of any span's line that pass it. */
     class Row(val day: Int, val first: Boolean, val event: Occurrence?, val rails: List<Campata.Rail>)
 
     /** [events] as rows, each day headed if [headings], and the spans' lines worked out through them. */

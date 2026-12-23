@@ -110,7 +110,7 @@
             android:overScrollMode="never"
             android:listSelector="@android:color/transparent"
             android:requiresFadingEdge="vertical"
-            android:fadingEdgeLength="22dp"
+            android:fadingEdgeLength="12dp"
             android:cacheColorHint="@android:color/transparent" />
 
         <ImageView

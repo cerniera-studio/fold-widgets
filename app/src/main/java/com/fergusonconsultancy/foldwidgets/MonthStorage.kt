@@ -226,8 +226,7 @@ object MonthPainter : Painter {
         }
     }
 
-    /** The vital thing alone:'''
- today's number in Italiana, its weekday beneath. */
+    /** The vital thing alone: today's number in Italiana, its weekday beneath. */
     private fun today(c: Context, canvas: Canvas, s: Surface) {
         val now = Calendar.getInstance()
         val numP = c.ink(minOf(s.w, s.h) * 0.5f, s.ink(s.w / 2, s.h / 2), display = true).apply { textAlign = Paint.Align.CENTER }
