@@ -12,6 +12,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] Momento's rain note gives the same words as the weather widget, never cut off before the hour
 - [ ] On a day of broken rain the large weather widget names the dry gap Cielo names
 
+## Readying for Google Play
+
+- [ ] A tap on each widget still opens what it did: the calendar, the player, Cielo, and Nodo or Dorso from Momento's notes
+- [ ] Choosing an image under Glass in settings changes the glass, and it's still there after the phone restarts
+- [ ] Settings scroll beneath the status and navigation bars, with nothing hidden behind them
+
 ## Momento
 
 - [x] Pressing play in Spotify or Poweramp brings the music face
