@@ -44,9 +44,9 @@ class Line(val rect: RectF, val value: Float, val track: Int, val fill: Int)
 class Scene(val hits: List<Hit>, val line: Line? = null, val listTop: Float = -1f, val listBottom: Float = -1f,
             val listScale: Float = 1f, val listFaceH: Float = -1f)
 
-/** Paints one kind of widget on a canvas measured in dp, over its finish. */
+/** Paints one kind of widget on a canvas measured in dp, over its finish, composed for its [Spec]. */
 interface Painter {
-    fun paint(c: Context, id: Int, canvas: Canvas, s: Surface): Scene
+    fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene
 }
 
 enum class Kind(val painter: Painter) {
@@ -504,11 +504,11 @@ object Widgets {
     /** Paints [kind] on [surface], scaled as that kind scales at this size (the agenda grows on large widgets). */
     fun paintFace(c: Context, id: Int, kind: Kind, canvas: Canvas, surface: Surface): Scene {
         val k = kind.scaleFor(surface.w, surface.h)
-        if (k == 1f) return kind.painter.paint(c, id, canvas, surface).let {
+        if (k == 1f) return kind.painter.paint(c, id, canvas, surface, Spec.of(surface)).let {
             if (it.listTop < 0f || it.listFaceH > 0f) it else Scene(it.hits, it.line, it.listTop, it.listBottom, 1f, surface.h)
         }
         canvas.save(); canvas.scale(k, k)
-        val inner = kind.painter.paint(c, id, canvas, surface.scaled(k))
+        val inner = kind.painter.paint(c, id, canvas, surface.scaled(k), Spec.of(surface.scaled(k), k))
         canvas.restore()
         fun RectF.up() = RectF(left * k, top * k, right * k, bottom * k)
         return Scene(inner.hits.map { Hit(it.rect.up(), it.act, it.label) },

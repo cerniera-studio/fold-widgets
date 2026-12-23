@@ -26,7 +26,10 @@ object Matrix {
     val SIZES = listOf(
         SizeF(192f, 164f), SizeF(255f, 164f), SizeF(255f, 267f), SizeF(255f, 361f), SizeF(128f, 267f),
         SizeF(177f, 226f), SizeF(177f, 300f), SizeF(177f, 480f), SizeF(385f, 226f), SizeF(385f, 480f), SizeF(560f, 300f),
-        SizeF(300f, 120f), SizeF(110f, 110f))
+        SizeF(300f, 120f), SizeF(110f, 110f),
+        // The handoff's own classes (23 Dec 2026): 1x1, 2x1, 3x1, 5x1, 5x2, 2x6, 5x3 split, 5x6 full
+        SizeF(86f, 86f), SizeF(177f, 86f), SizeF(255f, 86f), SizeF(385f, 86f), SizeF(480f, 120f), SizeF(385f, 164f),
+        SizeF(128f, 480f), SizeF(177f, 620f), SizeF(420f, 260f), SizeF(480f, 560f))
 
     fun render(c: Context) {
         Sample.on = true
@@ -60,7 +63,7 @@ object Matrix {
             for ((name, spec) in listOf("gap" to "now=9;10-11:80,16-19:80", "likely" to "now=9;13-17:60", "chance" to "now=9;15-16:35",
                 "easing" to "now=9;9-10:80,15-17:55", "mostly" to "now=9;10-11:80,12-15:22,16-19:80")) {
                 Sample.wet = spec
-                for (cls in listOf("WeatherLarge", "WeatherSmall")) for (s in SIZES + listOf(SizeF(255f, 86f), SizeF(385f, 86f))) {
+                for (cls in listOf("WeatherLarge", "WeatherSmall")) for (s in SIZES) {
                     if (cls == "WeatherSmall" && name != "gap" && name != "chance") continue
                     save(whole(c, previewId(cls), Kind.WEATHER, s, d, Finish.VETRO, ground), File(dir, "coro-$name-${cls.lowercase()}-${s.width.toInt()}x${s.height.toInt()}.png"))
                 }
@@ -152,7 +155,7 @@ object Matrix {
         val all = com.cerniera.kit.Surface(finish, ground, size.width, if (scene.listFaceH > 0f) scene.listFaceH else size.height,
             Prefs.radius(c).toFloat(), 1.1f / d).scaled(k)
         val rows = AgendaPainter.rows(c, id)
-        val st = AgendaPainter.rowStyle(c, all, Widgets.detailed(c, id), rows)
+        val st = AgendaPainter.rowStyle(c, all, k, Widgets.detailed(c, id), rows)
         val cv = Canvas(bmp).apply { scale(d, d) }
         val bottom = if (scene.listBottom >= 0f) scene.listBottom else size.height - 6f
         cv.clipRect(0f, scene.listTop, size.width, bottom)
@@ -162,7 +165,7 @@ object Matrix {
         for (r in rows) {
             if (y > bottom) break
             val o = r.event
-            val lines = o?.let { AgendaPainter.setTitle(c, st, it, size.width / k, AgendaPainter.margin(all)).count } ?: 1
+            val lines = o?.let { AgendaPainter.setTitle(c, st, it, size.width / k).count } ?: 1
             val h = Math.round(st.height(o, r.first, lines) * k * d) / d
             cv.save(); cv.translate(0f, y); cv.clipRect(0f, 0f, size.width, h); cv.scale(k, k)
             if (o == null) AgendaPainter.paintDay(c, cv, all, st, r, all.h * 0.6f)

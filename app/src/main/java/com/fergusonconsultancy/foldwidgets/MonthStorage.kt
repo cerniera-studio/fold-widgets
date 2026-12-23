@@ -26,16 +26,16 @@ import java.util.Locale
  */
 object MonthPainter : Painter {
 
-    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface): Scene {
+    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene {
         val open = Agenda.openDay(c, System.currentTimeMillis())
         val scene = Scene(listOf(Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = open), "Open calendar")))
         // Turned sideways (12 Nov), a month too short for its grid keeps its week rather than shrinking
         // to today alone: the month's name, then this week, Monday first, today a filled disc
-        if (s.h < 105f && s.w >= 2.2f * s.h && s.w >= 200f) { week(c, canvas, s); return scene }
-        if (minOf(s.w, s.h) < 105f) { today(c, canvas, s); return scene }
+        if (spec.strip && s.h < 125f && s.w >= 200f) { week(c, canvas, s, spec); return scene }
+        if (spec.size == SizeClass.MICRO || minOf(s.w, s.h) < 105f) { today(c, canvas, s); return scene }
         val large = s.w >= 220f && s.h >= 220f
         val k = if (large) minOf(s.w / 256f, s.h / 269f).coerceIn(0.8f, 1.6f) else minOf(s.w / 190f, s.h / 164f).coerceIn(0.62f, 1.5f)
-        val p = (if (large) 18f else 13f) * k
+        val p = spec.pad
         val today = Calendar.getInstance()
         var top = p
 
@@ -104,10 +104,10 @@ object MonthPainter : Painter {
     }
 
     /** A wide, short month: its name, then the seven days of this week with their initials. */
-    private fun week(c: Context, canvas: Canvas, s: Surface) {
+    private fun week(c: Context, canvas: Canvas, s: Surface, spec: Spec) {
         val today = Calendar.getInstance()
         val k = (s.h / 90f).coerceIn(0.75f, 1.3f)
-        val p = 12f * k
+        val p = spec.pad
         val titleP = c.label(s.muted(p + 20f, p + 4f), k, 10f)
         canvas.textTop(SimpleDateFormat("MMMM", Locale.getDefault()).format(today.time).uppercase(), p + 2f * k, p, titleP)
         val top = p + capHeight(titleP) + 8f * k

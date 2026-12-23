@@ -1,6 +1,5 @@
 package com.fergusonconsultancy.foldwidgets
 
-import com.cerniera.kit.Grammar
 import com.cerniera.kit.Surface
 import com.cerniera.kit.lum
 import android.content.Context
@@ -32,24 +31,28 @@ import android.graphics.Shader
  */
 object MusicPainter : Painter {
 
-    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface): Scene {
+    override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene {
         if (!Media.allowed(c)) return locked(c, canvas, s)
         val np = Media.now(c)
-        val w = s.w; val h = s.h
-        // The family's one shape test (Kit Grammar, 22 Nov 2026). Before it, a widget between
-        // shapes (about 180 x 225 dp on the main screen) fell through every test to the 4x2 stack:
-        // small artwork, two words, and an empty band down the middle.
-        return when (Grammar.shape(w, h)) {
-            Grammar.Shape.TILE -> tile(c, canvas, s, np)
-            Grammar.Shape.STRIP -> wide(c, canvas, s, np)
-            Grammar.Shape.COLUMN -> if (w < 220f) slim(c, canvas, s, np) else portrait(c, canvas, s, np)
-            Grammar.Shape.ROW -> if (h >= 220f) landscape(c, canvas, s, np) else stack(c, canvas, s, np)   // 4x2 and 3x2 on the cover: stack
-            Grammar.Shape.SQUARE -> when {
-                minOf(w, h) < 150f -> cover(c, canvas, s, np)
-                minOf(w, h) >= 220f && h > w * 1.1f -> portrait(c, canvas, s, np)   // nearly a column: the artwork full width
-                minOf(w, h) >= 220f -> poster(c, canvas, s, np)
-                h > w -> slim(c, canvas, s, np)       // a little taller than wide: the column in miniature
-                else -> stack(c, canvas, s, np)       // 3x2 on the cover screen
+        val w = s.w; val h = s.h; val p = spec.pad
+        // One size class for every widget (23 Dec 2026), and within it the proportions that suit artwork
+        return when (spec.size) {
+            SizeClass.MICRO -> if (minOf(w, h) < 90f) tile(c, canvas, s, np) else cover(c, canvas, s, np, p)
+            // A strip only just longer than it is tall has no room for words beside the artwork: the artwork is the widget
+            SizeClass.STRIP_NARROW -> if (w < h * 1.7f) cover(c, canvas, s, np, p) else wide(c, canvas, s, np, p)
+            SizeClass.STRIP_WIDE -> wide(c, canvas, s, np, p)
+            SizeClass.TALL_COLUMN -> if (w < 220f) slim(c, canvas, s, np, p) else portrait(c, canvas, s, np, p)
+            SizeClass.CANVAS_SPLIT -> landscape(c, canvas, s, np, p)
+            SizeClass.CANVAS_STACKED -> when {
+                w >= h * 1.25f -> landscape(c, canvas, s, np, p)
+                h > w * 1.1f -> portrait(c, canvas, s, np, p)   // nearly a column: the artwork full width
+                else -> poster(c, canvas, s, np, p)
+            }
+            SizeClass.SQUARE -> when {
+                w >= h * 2f -> wide(c, canvas, s, np, p)
+                h > w -> slim(c, canvas, s, np, p)       // a little taller than wide: the column in miniature
+                minOf(w, h) < 150f && w < h * 1.25f -> cover(c, canvas, s, np, p)
+                else -> stack(c, canvas, s, np, p)       // 4x2 and 3x2 on the cover screen
             }
         }
     }
@@ -61,9 +64,8 @@ object MusicPainter : Painter {
      * measure is a multiple of the widget's scale against the 4x2 cover-screen widget, so a larger
      * widget is the same composition larger, never the same small type floating in space (31 Oct).
      */
-    private fun stack(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun stack(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = minOf(s.w / 255f, s.h / 164f).coerceIn(0.8f, 2.4f)
-        val p = 14f * k
         val r = 21f * k
         val a = minOf(s.h - 2 * p - 2 * r - 12f * k, s.w * 0.40f)
         val art = RectF(p, p, p + a, p + a)
@@ -95,9 +97,8 @@ object MusicPainter : Painter {
      * Every measure scales with the widget against the 4x3 cover-screen widget; the artwork takes
      * whatever height the title and foot leave it.
      */
-    private fun poster(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun poster(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = minOf(s.w / 255f, s.h / 267f).coerceIn(0.8f, 2.4f)
-        val p = 18f * k
         val r = 25f * k
         val footTop = s.h - p - 2 * r
         val base = 20f * k
@@ -141,9 +142,8 @@ object MusicPainter : Painter {
      * is taken from the width, and the words sit between artwork and foot, centred in the room, so
      * a taller widget is a larger cover, never a longer gap.
      */
-    private fun portrait(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun portrait(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = (s.w / 255f).coerceIn(0.8f, 2.4f)
-        val p = 18f * k
         val r = 25f * k
         val footTop = s.h - p - 2 * r
         val width = s.w - 2 * p
@@ -188,9 +188,8 @@ object MusicPainter : Painter {
      * empty band beside it). The artwork stands on the left as tall as the widget allows; the
      * player, the title (grown to fill its column) and the artist on the right, the foot beneath them.
      */
-    private fun landscape(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun landscape(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = (s.h / 267f).coerceIn(0.8f, 2.4f)
-        val p = 18f * k
         val r = 25f * k
         val a = minOf(s.h - 2 * p, s.w * 0.5f)
         val art = RectF(p, (s.h - a) / 2, p + a, (s.h + a) / 2)
@@ -219,9 +218,8 @@ object MusicPainter : Painter {
         return foot(c, cv, s, np, x0, s.w - p, footCy, r, 1.6f * k, 18f * k)
     }
 
-    private fun wide(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun wide(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = (s.h / 110f).coerceIn(0.7f, 1.6f)
-        val p = 12f * k
         val a = s.h - 2 * p
         val art = RectF(p, p, p + a, p + a)
         artwork(cv, art, np, s, 10f * k)
@@ -238,31 +236,11 @@ object MusicPainter : Painter {
         return foot(c, cv, s, np, x0, s.w - p, s.h - p - r, r, 1.4f * k, 12f * k)
     }
 
-    private fun compact(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
-        val k = (minOf(s.w, s.h) / 130f).coerceIn(0.8f, 1.2f)
-        val p = 12f * k
-        val a = minOf(s.h * 0.5f, s.w * 0.44f)
-        val art = RectF(p, p, p + a, p + a)
-        artwork(cv, art, np, s, 9f * k)
-        val r = minOf(s.w, s.h) * 0.17f
-        val cx = s.w - p - r; val cy = s.h - p - r
-        val titleW = s.w - 2 * p - (if (cy - r < art.bottom + 30f * k) 2 * r + 8f * k else 0f)
-        val titleP = c.ink(13.5f * k, s.ink(p + titleW / 2, art.bottom + 16f * k), 600)
-        var y = art.bottom + 10f * k
-        val room = ((s.h - p - y) / (titleP.textSize * 1.2f)).toInt().coerceIn(1, 2)
-        for (line in wrap(titleOf(np), titleP, titleW, room)) { cv.textTop(line, p, y, titleP); y += titleP.textSize * 1.2f }
-        disc(cv, s, np, cx, cy, r, r * 0.78f)
-        val hits = ArrayList<Hit>()
-        Media.openAct(c, np)?.let { hits.add(Hit(RectF(0f, 0f, s.w, s.h), it, "Open ${np?.app ?: "player"}")) }
-        hits += Hit(RectF(cx - r * 1.3f, cy - r * 1.3f, s.w, s.h), Act.Send(TapReceiver.ACTION_PLAY), if (np?.playing == true) "Pause" else "Play")
-        return Scene(hits)
-    }
-
     /**
      * Small and square (2x2, 1 Nov): the artwork is the widget, edge to edge; the title sits on a
      * soft shade at its foot, the disc in the corner. The flagship's signature, nothing else.
      */
-    private fun cover(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun cover(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val full = RectF(0f, 0f, s.w, s.h)
         val k = (minOf(s.w, s.h) / 150f).coerceIn(0.8f, 1.3f)
         val art = np?.art
@@ -273,7 +251,6 @@ object MusicPainter : Painter {
             shader = LinearGradient(0f, s.h * 0.3f, 0f, s.h, 0x00000000, 0xB3000000.toInt(), Shader.TileMode.CLAMP)
         })
         cv.restore()
-        val p = 12f * k
         val r = (minOf(s.w, s.h) * 0.125f).coerceIn(14f, 22f)
         val cx = s.w - p - r; val cy = s.h - p - r
         disc(cv, s, np, cx, cy, r, r * 0.78f)
@@ -292,9 +269,8 @@ object MusicPainter : Painter {
      * Narrow and tall (two columns, three or more rows): the portrait in miniature. The artwork
      * across the width, the title and artist beneath, the line and the disc at the foot.
      */
-    private fun slim(c: Context, cv: Canvas, s: Surface, np: NowPlaying?): Scene {
+    private fun slim(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val k = (s.w / 150f).coerceIn(0.75f, 1.4f)
-        val p = 12f * k
         val r = 18f * k
         val width = s.w - 2 * p
         val footTop = s.h - p - 2 * r
