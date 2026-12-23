@@ -71,4 +71,7 @@ if grep -q "FATAL EXCEPTION" logcat.txt; then
 fi
 grep "FoldWidgets" logcat.txt | grep -i " E " | head -20 | while IFS= read -r l; do echo "::warning::$l"; done
 echo "::notice::Fold Widgets opened in every shape without a crash"
+# Words over words or past the glass, in any size or orientation, is a fault; so is a cut word in the weather or the month (24 Dec 2026)
+if [ ! -s shots/matrix/faults.txt ]; then echo "::error::The size test wrote no report"; exit 1; fi
+if grep -E "OVER|OUTSIDE|(weather|month).*: cut" shots/matrix/faults.txt; then echo "::error::Words collide or are cut: see above"; exit 1; fi
 exit $REAL

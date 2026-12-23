@@ -370,7 +370,7 @@ object AgendaPainter : Painter {
     // ---- 5x6, the diary (24 Dec 2026) -----------------------------------------------------------
 
     /** Room for the diary page: the main screen's full widget. */
-    fun diary(w: Float, h: Float) = SizeClass.of(w, h) == SizeClass.CANVAS_STACKED && w >= 320f && h >= 360f
+    fun diary(w: Float, h: Float) = SizeClass.of(w, h) == SizeClass.CANVAS_STACKED && w >= 320f && h >= 300f
     /** The diary keeps the pack's type sizes and shows more; only on the largest does it grow. */
     fun diaryScale(w: Float, h: Float) = minOf(w / 385f, h / 440f).coerceIn(1f, 1.3f)
 

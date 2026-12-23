@@ -72,7 +72,7 @@ object MusicPainter : Painter {
     private fun sliver(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
         val w = s.w - 2 * p; val cx = s.w / 2; val foot = s.h - p
         val r = (w * 0.27f).coerceIn(16f, 20f)
-        val (tp, title) = Sliver.set(c, titleOf(np), s.ink(cx, s.h * 0.4f), w, if (s.h >= 260f) 4 else 3, listOf(14f, 13f, 12f, 11.5f, 11f).filter { it <= 12f || w >= 90f }, 600)
+        val (tp, title) = Sliver.set(c, titleOf(np), s.ink(cx, s.h * 0.4f), w, 4, listOf(14f, 13f, 12f, 11.5f, 11f).filter { it <= 12f || w >= 90f }, 600)
         val (ap, artist) = Sliver.set(c, artistOf(c, np), s.muted(cx, s.h * 0.5f), w, 2, listOf(11.5f, 11f, 10.5f, 10f), 500)
         val lead = tp.textSize * 1.2f; val under = ap.textSize * 1.25f
         val words = title.size * lead + 3f + artist.size * under
@@ -132,7 +132,7 @@ object MusicPainter : Painter {
         while (size >= least) {
             val p = c.ink(size, colour, display = true)
             val n = (room / (size * 1.12f)).toInt().coerceIn(0, 3)
-            if (n > 0 && fitsWhole(text, p, w, n)) return p to wrap(text, p, w, n)
+            if (n > 0 && fitsWhole(text, p, w, n)) return p to even(text, p, w, n)
             size -= 1f
         }
         return null
@@ -468,18 +468,20 @@ object MusicPainter : Painter {
         if (s.h >= 128f) { eyebrow(c, cv, x0, y, tw, 9.5f * k, np, s); y += 9.5f * k * 1.4f + 8f * k }
         val r = 18f * k
         // The title whole wherever it can be: a second line where there is height, then a smaller size
-        val artistP = c.meta(s.muted(x0 + tw / 2, y + 6f * k), minOf(k, 1.25f))
+        var artistP = c.meta(s.muted(x0 + tw / 2, y + 6f * k), minOf(k, 1.25f))
         val room = s.h - p - 2 * r - 6f - y - artistP.textSize * 1.25f
         val colour = s.ink(x0 + tw / 2, y + 8f * k)
         var tp = c.ink(15f * k, colour, 600); var lines = listOf<String>()
         for (size in generateSequence(15f * k) { it - 0.5f }.takeWhile { it >= 13f }) {
             tp = c.ink(size, colour, 600)
             val n = (room / (size * 1.2f)).toInt().coerceIn(1, 2)
-            if (fitsWhole(titleOf(np), tp, tw, n)) { lines = wrap(titleOf(np), tp, tw, n); break }
+            if (fitsWhole(titleOf(np), tp, tw, n)) { lines = even(titleOf(np), tp, tw, n); break }
         }
         if (lines.isEmpty()) lines = wrap(titleOf(np), tp, tw, (room / (tp.textSize * 1.2f)).toInt().coerceIn(1, 2))
+        // The artist never larger than the title it stands under
+        if (artistP.textSize > tp.textSize * 0.9f) artistP = c.ink(maxOf(tp.textSize * 0.9f, 12f), artistP.color, 500)
         for (l in lines) { cv.textTop(l, x0, y, tp); y += tp.textSize * 1.2f }
-        cv.textTop(fit(artistOf(c, np), artistP, tw), x0, y + 1f, artistP)
+        cv.textTop(fit(artistOf(c, np), artistP, tw), x0, y + 2f, artistP)
         return foot(c, cv, s, np, x0, s.w - p, s.h - p - r, r, 1.4f * k, 12f * k)
     }
 

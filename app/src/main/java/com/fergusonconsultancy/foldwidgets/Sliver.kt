@@ -22,6 +22,13 @@ object Sliver {
     fun set(c: Context, text: String, colour: Int, w: Float, lines: Int, sizes: List<Float>, weight: Int): Pair<TextPaint, List<String>> {
         for (size in sizes) { val p = c.ink(size, colour, weight); if (fitsWhole(text, p, w, lines)) return p to wrap(text, p, w, lines) }
         val p = c.ink(sizes.last(), colour, weight)
+        // A hyphen is a place to turn the line ("Five-a-" then "side"), before any letter is lost
+        val parts = text.trim().split(Regex("(?<=-)|\\s+(?=\\S)")).filter { it.isNotEmpty() }
+        if ('-' in text && parts.all { p.measureText(it) <= w }) {
+            val out = arrayListOf(parts.first())
+            for (part in parts.drop(1)) { val join = if (out.last().endsWith("-")) "" else " "; if (p.measureText(out.last() + join + part) <= w) out[out.size - 1] = out.last() + join + part else out += part }
+            if (out.size <= lines) return p to out
+        }
         return p to wrap(text, p, w, lines)
     }
 
