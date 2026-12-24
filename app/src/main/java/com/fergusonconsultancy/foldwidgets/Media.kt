@@ -73,7 +73,7 @@ object Media {
     private fun component(c: Context) = ComponentName(c, MediaListener::class.java)
 
     /** Whether the user has allowed this app to see media sessions (via notification access). */
-    fun allowed(c: Context): Boolean = Sample.on ||
+    fun allowed(c: Context): Boolean = if (Sample.on) !Sample.locked else
         c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component(c))
 
     fun controllers(c: Context): List<MediaController> = runCatching {

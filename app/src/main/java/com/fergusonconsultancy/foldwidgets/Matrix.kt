@@ -38,7 +38,9 @@ object Matrix {
     val ORIENTATIONS = listOf(
         SizeF(65f, 300f), SizeF(72f, 360f), SizeF(72f, 200f), SizeF(96f, 380f), SizeF(130f, 420f), SizeF(128f, 267f),
         SizeF(340f, 170f), SizeF(256f, 190f), SizeF(248f, 184f), SizeF(260f, 260f), SizeF(260f, 380f), SizeF(196f, 472f), SizeF(196f, 220f),
-        SizeF(430f, 536f), SizeF(385f, 480f), SizeF(536f, 330f), SizeF(440f, 300f), SizeF(300f, 120f), SizeF(560f, 200f))
+        SizeF(430f, 536f), SizeF(385f, 480f), SizeF(536f, 330f), SizeF(440f, 300f), SizeF(300f, 120f), SizeF(560f, 200f),
+        // The main screen from edge to edge, two rows (24 Dec 2026, found by Cornice)
+        SizeF(795f, 176f))
 
     /** Notes where every word lands, so that words over words, words past the glass and words cut short are found by the test, not by eye. */
     private class Noting(b: Bitmap) : Canvas(b) {
@@ -101,7 +103,10 @@ object Matrix {
             all("long")
             Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.RUNNING
             all("run")
-        } finally { Sample.face = Kind.AGENDA; Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.USUAL }
+            // Before anything has been allowed, which no sample had ever drawn (24 Dec 2026, found by Cornice)
+            Sample.scene = Sample.Scene.USUAL; Sample.locked = true
+            for (s in (ORIENTATIONS + SIZES).distinct()) for (cls in listOf("MusicLarge", "AgendaLarge")) shoot("first-${cls.lowercase()}", previewId(cls), Widgets.kindForClass(cls)!!, s)
+        } finally { Sample.locked = false; Sample.face = Kind.AGENDA; Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.USUAL }
         File(dir, "faults.txt").writeText(report.distinct().joinToString("\n") + "\n")
     }
 

@@ -36,6 +36,9 @@ object Sample {
     /** Longer words than the usual samples', for the pictures that prove nothing is cut (24 Dec 2026). */
     @Volatile var long = false
 
+    /** As on the day it is first placed: neither the calendar nor the player allowed yet (24 Dec 2026). */
+    @Volatile var locked = false
+
     /** The face a sample Momento shows. */
     @Volatile var face = Kind.AGENDA
 
