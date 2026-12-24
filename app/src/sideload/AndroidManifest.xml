@@ -18,5 +18,13 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/live" />
         </service>
+
+        <!-- Cornice (24 Dec 2026): where each widget put its words, for Collaudo's walk of the home screens. They
+             can be a diary, so it answers Collaudo alone, known by its signing certificate (checked in the provider).
+             Not in Google Play's version, where nothing is kept -->
+        <provider
+            android:name="com.cerniera.kit.CorniceProvider"
+            android:authorities="${applicationId}.cornice"
+            android:exported="true" />
     </application>
 </manifest>

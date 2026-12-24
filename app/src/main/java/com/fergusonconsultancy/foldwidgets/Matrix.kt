@@ -81,7 +81,7 @@ object Matrix {
         fun shoot(name: String, id: Int, kind: Kind, s: SizeF) {
             var noting: Noting? = null
             Widgets.canvasOf = { b -> Noting(b).also { noting = it } }
-            val bmp = try { whole(c, id, kind, s, d, Finish.OTTONE, ground) } finally { Widgets.canvasOf = { Canvas(it) } }
+            val bmp = try { whole(c, id, kind, s, d, Finish.OTTONE, ground) } finally { Widgets.canvasOf = { com.cerniera.kit.Cornice.canvas(it) } }
             save(bmp, File(dir, "way-$name-${s.width.toInt()}x${s.height.toInt()}.png"))
             noting?.faults(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
             noting?.underDots(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
