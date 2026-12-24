@@ -580,11 +580,17 @@ object MusicPainter : Painter {
         // Readable when turned sideways too (12 Nov): a short, wide widget no longer shrinks the note
         val k = (minOf(s.w, s.h) / 164f).coerceIn(0.85f, 1.6f)
         val title = c.statement(s.ink(s.w / 2, s.h / 2 - 10f * k), k).apply { textAlign = Paint.Align.CENTER }
-        val note = c.ink(11.5f * k, s.muted(s.w / 2, s.h / 2 + 14f * k)).apply { textAlign = Paint.Align.CENTER }
-        cv.drawText("Music", s.w / 2, s.h / 2 - 4f * k, title)
-        wrap("Tap to let the widget follow your player", note, s.w - 32f * k, 2).forEachIndexed { i, l ->
-            cv.drawText(l, s.w / 2, s.h / 2 + 18f * k + i * note.textSize * 1.3f, note)
-        }
+        // Whole, in as many lines as it needs (24 Dec 2026): two at most had cut it to "Tap to let the…" in one column
+        // and on the smallest square. A column has the height for a larger size too
+        val size = SizeClass.of(s.w, s.h); val column = size == SizeClass.TALL_SLIVER
+        val room = if (column || size == SizeClass.MICRO) s.w - 2 * Spec.inset(s.w, s.h) else s.w - 32f * k
+        val (note, said) = Sliver.set(c, "Tap to let the widget follow your player", s.muted(s.w / 2, s.h / 2 + 14f * k), room,
+            if (column) 6 else 3, if (column) listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f) else listOf(11.5f * k), 400)
+        note.textAlign = Paint.Align.CENTER
+        // The name and the note stand in the middle together, however many lines there are
+        val lead = note.textSize * 1.3f; val mid = s.h / 2 - (said.size - 1) * lead / 2
+        cv.drawText("Music", s.w / 2, mid - 4f * k, title)
+        said.forEachIndexed { i, l -> cv.drawText(l, s.w / 2, mid + 18f * k + i * lead, note) }
         val open = Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return Scene(listOf(Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = open), "Allow music access")))
     }
