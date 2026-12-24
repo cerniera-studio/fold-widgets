@@ -1,0 +1,4 @@
+::notice::Weather search: 'Lisbon' survived the turn
+::notice::Weather search: 'Lisbon' survived leaving and coming back
+task: 25 fullscreen
+::warning::Pop-up window: the emulator would not open one (mode fullscreen); check 3 skipped
