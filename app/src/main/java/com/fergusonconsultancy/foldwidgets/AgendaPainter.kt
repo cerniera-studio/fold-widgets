@@ -251,7 +251,22 @@ object AgendaPainter : Painter {
 
         // The days ahead scroll (1 Nov): the date stays in the picture, and
         // each day heading and event is a row of its own in a scrolling list laid over the glass
-        if (!bare) return Scene(hits, listTop = y - 4f)
+        if (!bare) {
+            // At rest it ends on a whole entry, as the large diary does (24 Dec 2026): never through one, nor on
+            // a day's name with nothing under it. A little of the height left over sets it lower
+            val k = spec.w / s.w
+            val list = rows(c, id, events)
+            val st = rowStyle(c, s, k, Widgets.detailed(c, id), list)
+            val limit = s.h - p + 7f; var at = y - 4f; var end = at; var over = false
+            for (r in list) {
+                at += st.height(r.event, r.first, r.event?.let { setTitle(c, st, it, s.w).count } ?: 1)
+                if (at > limit) { over = true; break }
+                if (r.event != null) end = at
+            }
+            if (!over || end <= y - 4f) return Scene(hits, listTop = y - 4f)
+            val lower = ((limit - end) * 0.4f).coerceIn(0f, 8f)
+            return Scene(hits, listTop = y - 4f + lower, listBottom = end + lower)
+        }
 
         // The smallest agenda doesn't scroll: one line an event, as many as fit, the weekday standing in
         // for the day headings. A span's words go first as it shrinks; its line stays (Campata)
