@@ -418,11 +418,9 @@ object AgendaPainter : Painter {
         }
         if (whole && y <= foot || end <= plan.listTop) return diaryAt(c, id, canvas, s, spec, hits, 0f)
         val spare = foot - end
-        // A few dp beneath the last entry, for the edge that says there is more to scroll to
-        val slack = spare.coerceIn(0f, 2f)
-        val extra = (spare - slack) / 4
+        val extra = spare / 4
         val scene = diaryAt(c, id, canvas, s, spec, hits, extra)
-        return Scene(scene.hits, listTop = scene.listTop, listBottom = scene.listTop + (end - plan.listTop) + slack)
+        return Scene(scene.hits, listTop = scene.listTop, listBottom = scene.listTop + (end - plan.listTop))
     }
 
     /** The diary's page, its four upper gaps opened by [extra] each. */
