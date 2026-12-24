@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 
+import com.cerniera.kit.CorniceRules
 import com.cerniera.kit.Kit
 
 /**
@@ -70,7 +71,7 @@ fun Context.label(colour: Int, k: Float = 1f, size: Float = 11f) = ink(size * k,
 
 /** [s] cut to [width] with an ellipsis. */
 fun fit(s: CharSequence, p: TextPaint, width: Float): String =
-    TextUtils.ellipsize(s, p, width.coerceAtLeast(1f), TextUtils.TruncateAt.END).toString()
+    TextUtils.ellipsize(s, p, width.coerceAtLeast(1f), TextUtils.TruncateAt.END).toString().also { CorniceRules.shortened(s.toString(), it) }
 
 /**
  * [s] broken into at most [lines] lines of [width], only ever between words. If the words run past
@@ -93,7 +94,9 @@ fun wrap(s: String, p: TextPaint, width: Float, lines: Int): List<String> {
         // More words than lines: end the last line on a whole word with an ellipsis
         val last = out.removeAt(out.size - 1).split(" ").toMutableList()
         while (last.size > 1 && p.measureText(last.joinToString(" ") + "…") > width) last.removeAt(last.size - 1)
-        out += fit(last.joinToString(" ") + "…", p, width)
+        val whole = last.joinToString(" ") + "…"
+        // Said for Collaudo (Cornice): these words stand for the whole of [s], and whether the last one was broken
+        out += fit(whole, p, width).also { CorniceRules.shortened(s, it, mid = it != whole) }
     }
     return out
 }

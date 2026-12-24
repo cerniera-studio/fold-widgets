@@ -10,6 +10,9 @@
     android:layoutDirection="ltr"
     android:clipToOutline="true">
 
+    <!-- Marks which widget this is, and at which size, for Collaudo (the Kit's Cornice). Shows nothing -->
+    <include layout="@layout/cornice" />
+
     <!-- The finish behind a list fills the very box the head, rows and foot fill (27 Nov 2026).
          fitCenter had shrunk it when the launcher's space and the picture disagreed, leaving the
          date and rows standing past its edges. It carries no words over the list, so it is never

@@ -1,5 +1,7 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Cornice
+import com.cerniera.kit.CorniceRules
 import com.cerniera.kit.Spec
 import com.cerniera.kit.WidgetBudget
 import com.cerniera.kit.Finish
@@ -387,6 +389,10 @@ object Widgets {
         val scene = l.scene
         val listed = scene.listTop >= 0f
         val bitmap = l.finish
+        // Cornice (24 Dec 2026): the words as they were drawn, each with the picture that will show it
+        val words = Cornice.words(l.content)
+        val parts = ArrayList<CorniceRules.Part>()
+        if (!listed) parts += Cornice.part("face", bitmap, l.density, CorniceRules.Fit.CENTER, words)
         val rv = RemoteViews(c.packageName, if (listed) R.layout.widget_list else R.layout.widget)
         if (!listed) { Canvas(bitmap).drawBitmap(l.content, 0f, 0f, null); l.content.recycle() }
         // Momento showing a face without a list: the next agenda it becomes starts at the top
@@ -403,6 +409,10 @@ object Widgets {
             // Anything drawn beside the list (a wide agenda's date column) stays on the face itself
             Canvas(bitmap).apply { clipRect(0f, scene.listTop * l.density, bitmap.width.toFloat(), bottom * l.density); drawBitmap(l.content, 0f, 0f, null) }
             l.content.recycle()
+            val y0 = scene.listTop * l.density; val y1 = bottom * l.density
+            head?.let { parts += Cornice.part("head", it, l.density, CorniceRules.Fit.EXACT, words.filter { w -> (w.t + w.b) / 2 < y0 }) }
+            foot?.let { parts += Cornice.part("foot", it, l.density, CorniceRules.Fit.EXACT, Cornice.band(words.filter { w -> (w.t + w.b) / 2 > y1 }, y1, bitmap.height.toFloat())) }
+            parts += Cornice.part("face", bitmap, l.density, CorniceRules.Fit.STRETCH, words.filter { w -> (w.t + w.b) / 2 in y0..y1 })
             val dip = TypedValue.COMPLEX_UNIT_DIP
             rv.setViewLayoutHeight(R.id.head, scene.listTop, dip)
             rv.setViewLayoutHeight(R.id.foot, size.height - bottom, dip)
@@ -450,7 +460,11 @@ object Widgets {
         LIVE.forEachIndexed { i, viewId ->
             val t = scene.live.getOrNull(i)
             if (t == null || np == null || listed) rv.setViewVisibility(viewId, View.GONE)
-            else { place(rv, viewId, t.rect); rv.setViewVisibility(viewId, View.VISIBLE); rv.setImageViewBitmap(viewId, moment(c, t, np, l.density)) }
+            else {
+                val m = moment(c, t, np, l.density)
+                place(rv, viewId, t.rect); rv.setViewVisibility(viewId, View.VISIBLE); rv.setImageViewBitmap(viewId, m)
+                parts += Cornice.part("live$i", m, l.density, CorniceRules.Fit.STRETCH)
+            }
         }
         if (isNow) moving[id] = if (line != null && !listed) Moving(scene.live, l.density) else null
         if (isNow) {
@@ -461,8 +475,12 @@ object Widgets {
                  else "not yet measured at this size (tap it once)") +
                 ", drawn ${bitmap.width} x ${bitmap.height} px at ${"%.3f".format(frame.density)}").apply()
         }
+        Cornice.hang(c, rv, id, key, label(c, id) ?: kind.name.lowercase().replaceFirstChar { it.uppercase() }, *parts.toTypedArray())
         return rv to listed
     }
+
+    /** The name widget [id] has in the picker: "Weather · Forecast". */
+    private fun label(c: Context, id: Int): String? = runCatching { AppWidgetManager.getInstance(c).getAppWidgetInfo(id)?.loadLabel(c.packageManager) }.getOrNull()
 
     /** A touch area covering the whole widget: laid out to fill it, so a tap on it measures it. */
     private fun isRoot(r: RectF, size: SizeF) =
@@ -489,7 +507,7 @@ object Widgets {
 
     private fun moment(c: Context, t: Ticker, np: NowPlaying, d: Float): Bitmap =
         Bitmap.createBitmap(Math.round(t.rect.width() * d).coerceAtLeast(1), Math.round(t.rect.height() * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
-            it.density = Math.round(d * 160f); t.draw(c, Canvas(it).apply { scale(d, d) }, np) }
+            it.density = Math.round(d * 160f); t.draw(c, Cornice.canvas(it).apply { scale(d, d) }, np) }
 
     /** Moves the progress line and the times without redrawing the picture: cheap enough to do every second. */
     fun nudge(c: Context, id: Int, np: NowPlaying) {
@@ -529,8 +547,8 @@ object Widgets {
     /** A widget's picture in two layers: the finish alone, and everything painted on it. */
     class Layers(val finish: Bitmap, val content: Bitmap, val scene: Scene, val density: Float)
 
-    /** How a picture's canvas is made: the size test swaps in one that notes every word drawn (Matrix). */
-    @Volatile var canvasOf: (Bitmap) -> Canvas = { Canvas(it) }
+    /** How a picture's canvas is made: the Kit's, which notes every word drawn (Cornice); the size test swaps in its own (Matrix). */
+    @Volatile var canvasOf: (Bitmap) -> Canvas = { Cornice.canvas(it) }
 
     fun layers(c: Context, id: Int, kind: Kind, frame: Frame, finish: Finish, ground: Ground): Layers {
         val (d, px, py) = drawn(frame)

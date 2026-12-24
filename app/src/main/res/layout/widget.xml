@@ -10,6 +10,9 @@
     android:layoutDirection="ltr"
     android:clipToOutline="true">
 
+    <!-- Marks which widget this is, and at which size, for Collaudo (the Kit's Cornice). Shows nothing -->
+    <include layout="@layout/cornice" />
+
     <ImageView
         android:id="@+id/face"
         android:layout_width="match_parent"

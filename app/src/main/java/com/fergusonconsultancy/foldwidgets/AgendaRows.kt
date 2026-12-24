@@ -4,9 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import com.cerniera.kit.Cornice
 
 /**
  * The agenda's scrolling list (1 Nov: the two weeks ahead, scrolled through).
@@ -35,6 +35,7 @@ class AgendaRows : RemoteViewsService() {
         override fun onDataSetChanged() {
             val size = Widgets.reportedSize(c, id)
             rows = AgendaPainter.listed(c, id, if (w > 0f) w else size.width, if (faceH > 0f) faceH else if (h > 0f) h else size.height)
+            if (w > 0f && h > 0f) Cornice.rows(c, id, android.util.SizeF(w, h), rows.size)
         }
         override fun getCount() = rows.size
         override fun getViewTypeCount() = 1
@@ -62,7 +63,7 @@ class AgendaRows : RemoteViewsService() {
             val hDp = st.height(r.event, r.first, lines) * k
             val bmp = Bitmap.createBitmap(px, Math.round(hDp * d).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             bmp.density = Math.round(d * 160f)
-            val cv = Canvas(bmp).apply { scale(d * k, d * k) }
+            val cv = Cornice.canvas(bmp).apply { scale(d * k, d * k) }
             val sampleY = s.h * 0.6f
             val e = r.event
             if (e == null) AgendaPainter.paintDay(c, cv, s, st, r, sampleY)
@@ -72,6 +73,8 @@ class AgendaRows : RemoteViewsService() {
                 rv.setOnClickFillInIntent(R.id.row, Intent().putExtra(Widgets.EXTRA_TARGET, Agenda.openEvent(c, e)))
             }
             rv.setImageViewBitmap(R.id.row_face, bmp)
+            // Cornice: the row says its own words, by its place in the list
+            if (w > 0f && h > 0f) Cornice.row(c, rv, id, android.util.SizeF(w, h), position, Cornice.part("row_face", bmp, d, com.cerniera.kit.CorniceRules.Fit.START))
             return rv
         }
     }
