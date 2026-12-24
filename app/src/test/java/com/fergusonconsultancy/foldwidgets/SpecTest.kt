@@ -7,25 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** One size class and one margin for every widget (23 Dec 2026), and details never left alone in a row. */
+/** Details never left alone in a row (23 Dec 2026), and a track's times. The size classes and the margin are the Kit's, and tested there. */
 class SpecTest {
-    @Test fun eachSizeHasItsClass() {
-        fun of(w: Int, h: Int) = SizeClass.of(w.toFloat(), h.toFloat())
-        assertEquals(SizeClass.MICRO, of(86, 86)); assertEquals(SizeClass.MICRO, of(110, 110))
-        assertEquals(SizeClass.STRIP_NARROW, of(177, 86)); assertEquals(SizeClass.STRIP_NARROW, of(255, 86))
-        assertEquals(SizeClass.STRIP_WIDE, of(300, 120)); assertEquals(SizeClass.STRIP_WIDE, of(480, 120))
-        assertEquals(SizeClass.TALL_COLUMN, of(128, 267)); assertEquals(SizeClass.TALL_COLUMN, of(177, 620))
-        assertEquals(SizeClass.CANVAS_SPLIT, of(420, 260)); assertEquals(SizeClass.CANVAS_SPLIT, of(560, 300))
-        assertEquals(SizeClass.CANVAS_STACKED, of(255, 267)); assertEquals(SizeClass.CANVAS_STACKED, of(385, 480))
-        assertEquals(SizeClass.SQUARE, of(192, 164)); assertEquals(SizeClass.SQUARE, of(255, 164)); assertEquals(SizeClass.SQUARE, of(177, 226))
-    }
-
-    @Test fun oneMargin() {
-        assertEquals(10f, Spec(86f, 86f).pad, 0.01f)
-        assertEquals(16.6f, Spec(255f, 267f).pad, 0.1f)
-        assertEquals(20f, Spec(480f, 560f).pad, 0.01f)
-        // On a canvas drawn half as large again, the same margin on the glass
-        assertEquals(20f, Spec(480f, 560f, 1.5f).pad * 1.5f, 0.01f)
+    /** A track's times as the larger music widgets set them. */
+    @Test fun timesRead() {
+        assertEquals("4:07", NowPlaying.clock(247_900)); assertEquals("0:00", NowPlaying.clock(-5)); assertEquals("1:02:09", NowPlaying.clock(3_729_000))
     }
 
     /** Any number of details, in any width and height: they fit, and none stands alone beside a gap. */

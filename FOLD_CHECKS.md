@@ -28,7 +28,13 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Music
 
+- [ ] The tall music widget (5x6 or 2x6): the time runs on as it plays, without the widget blinking <!-- giro: main -->
+- [ ] Previous and Next on the tall music widget change the track in your player <!-- giro: main -->
+
 ## Agenda and month
+
+- [ ] The large agenda: the date, the event coming up, the diary and the week each have their own room, and the diary scrolls under your finger <!-- giro: main -->
+- [ ] The large Momento: a tap on Agenda, Weather or Music at the foot changes what it shows, and nothing covers anything <!-- giro: main -->
 
 - [x] A tap opens the right day and event in the chosen calendar
 - [x] The agenda inside a widget stack: its date, list and notes never overlap
@@ -40,6 +46,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Widget sizes
 
+- [ ] Cover turned on its side, one-column widgets: music, agenda, weather, month and Momento each read down one column, with nothing overlapping or cut <!-- giro: cover -->
+- [ ] The degree sign sits just off the last figure of the temperature, at every size
 - [ ] A long strip on the cover (5x1): the week's highs stand out from the lows, with nothing touching the edge <!-- giro: cover -->
 - [ ] A large weather widget on the main screen: the sky, the rain and the range fill the right side <!-- giro: main -->
 - [ ] A tall thin weather widget: every detail on a line of its own, none cut short

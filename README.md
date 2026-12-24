@@ -44,7 +44,8 @@ that permission. Nothing else is read.
 - **Left out on purpose:** the colour fringe real glass shows at its rim (it reads as glitter), and a
   second lit corner.
 - **Concentrato by size:** smaller widgets shed things in a fixed order until only the vital thing is
-  left. **One control** on the music widget, play and pause; any other tap opens the player.
+  left. **One control** on the
+  music widget, play and pause, and on its two tall sizes (5x6, 2x6) Previous and Next beside it; any other tap opens the player.
 
 ## Permissions
 

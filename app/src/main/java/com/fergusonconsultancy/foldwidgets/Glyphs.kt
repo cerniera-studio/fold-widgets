@@ -35,6 +35,15 @@ object Glyphs {
     }
 
     /** No artwork: a record, the circle as the perfect graphic shape. */
+    /** Previous ([dir] -1) or next (1): a triangle and its bar, [s] tall. */
+    fun skip(c: Canvas, cx: Float, cy: Float, s: Float, dir: Int, colour: Int) {
+        val h = s / 2; val w = s * 0.72f
+        val p = Path().apply { moveTo(cx - dir * w * 0.62f, cy - h); lineTo(cx + dir * w * 0.42f, cy); lineTo(cx - dir * w * 0.62f, cy + h); close() }
+        c.drawPath(p, fill(colour, s * 0.06f))
+        val x = cx + dir * w * 0.56f; val t = s * 0.07f
+        c.drawRoundRect(RectF(x - t, cy - h, x + t, cy + h), t, t, fill(colour))
+    }
+
     fun record(c: Canvas, r: RectF, ink: Int) {
         val cx = r.centerX(); val cy = r.centerY(); val rad = minOf(r.width(), r.height()) * 0.34f
         c.drawCircle(cx, cy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {

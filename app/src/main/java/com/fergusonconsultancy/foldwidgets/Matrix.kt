@@ -31,6 +31,73 @@ object Matrix {
         SizeF(86f, 86f), SizeF(177f, 86f), SizeF(255f, 86f), SizeF(385f, 86f), SizeF(480f, 120f), SizeF(385f, 164f),
         SizeF(128f, 480f), SizeF(177f, 620f), SizeF(420f, 260f), SizeF(480f, 560f))
 
+    /**
+     * Every way the Fold can be held (24 Dec 2026): the cover upright and on its side, the main screen both ways.
+     * One column on the cover's side is 65 to 130 dp across, which the sizes above had never tried.
+     */
+    val ORIENTATIONS = listOf(
+        SizeF(65f, 300f), SizeF(72f, 360f), SizeF(72f, 200f), SizeF(96f, 380f), SizeF(130f, 420f), SizeF(128f, 267f),
+        SizeF(340f, 170f), SizeF(248f, 184f), SizeF(260f, 260f), SizeF(260f, 380f), SizeF(196f, 472f), SizeF(196f, 220f),
+        SizeF(430f, 536f), SizeF(385f, 480f), SizeF(536f, 330f), SizeF(300f, 120f), SizeF(560f, 200f))
+
+    /** Notes where every word lands, so that words over words, words past the glass and words cut short are found by the test, not by eye. */
+    private class Noting(b: Bitmap) : Canvas(b) {
+        class Word(val text: String, val r: android.graphics.RectF)
+        val words = ArrayList<Word>()
+        private fun note(text: String, x: Float, y: Float, p: Paint) {
+            if (text.isBlank()) return
+            val b = android.graphics.Rect(); p.getTextBounds(text, 0, text.length, b)
+            val dx = when (p.textAlign) { Paint.Align.CENTER -> p.measureText(text) / 2; Paint.Align.RIGHT -> p.measureText(text); else -> 0f }
+            val r = android.graphics.RectF(b).apply { offset(x - dx, y) }
+            @Suppress("DEPRECATION") matrix.mapRect(r)
+            words += Word(text, r)
+        }
+        override fun drawText(text: String, x: Float, y: Float, p: Paint) { note(text, x, y, p); super.drawText(text, x, y, p) }
+        /** What is wrong with the picture, [w] by [h] px drawn at [d]. */
+        fun faults(w: Int, h: Int, d: Float): List<String> {
+            val out = ArrayList<String>()
+            for ((i, a) in words.withIndex()) {
+                if (a.r.left < 2 * d || a.r.top < 2 * d || a.r.right > w - 2 * d || a.r.bottom > h - 2 * d) out += "OUTSIDE \"${a.text}\""
+                if (a.text.endsWith("…")) out += "cut \"${a.text}\""
+                for (b in words.drop(i + 1)) {
+                    val o = android.graphics.RectF(a.r)
+                    // Bounds are rounded outward by up to a dp each side: only a real overlap counts
+                    if (o.intersect(b.r) && o.width() > 1.5f * d && o.height() > 1.5f * d) out += "OVER \"${a.text}\" and \"${b.text}\""
+                }
+            }
+            return out
+        }
+    }
+
+    private fun orientations(c: Context, dir: File, d: Float, ground: Ground) {
+        val report = ArrayList<String>()
+        val momento = previewId("MomentoWidget")
+        fun shoot(name: String, id: Int, kind: Kind, s: SizeF) {
+            var noting: Noting? = null
+            Widgets.canvasOf = { b -> Noting(b).also { noting = it } }
+            val bmp = try { whole(c, id, kind, s, d, Finish.OTTONE, ground) } finally { Widgets.canvasOf = { Canvas(it) } }
+            save(bmp, File(dir, "way-$name-${s.width.toInt()}x${s.height.toInt()}.png"))
+            noting?.faults(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
+        }
+        fun all(set: String) {
+            for (s in ORIENTATIONS) {
+                for (cls in listOf("MusicLarge", "AgendaLarge", "WeatherLarge", "MonthLarge")) shoot("$set-${cls.lowercase()}", previewId(cls), Widgets.kindForClass(cls)!!, s)
+                for (face in listOf(Kind.MUSIC, Kind.AGENDA, Kind.WEATHER, Kind.MONTH)) {
+                    Sample.face = face
+                    shoot("$set-momento-${face.name.lowercase()}", momento, Kind.MOMENTO, s)
+                }
+                Sample.face = Kind.AGENDA
+            }
+        }
+        try {
+            Sample.long = true; Sample.wet = "now=9;10-11:76,16-19:80"
+            all("long")
+            Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.RUNNING
+            all("run")
+        } finally { Sample.face = Kind.AGENDA; Sample.long = false; Sample.wet = null; Sample.scene = Sample.Scene.USUAL }
+        File(dir, "faults.txt").writeText(report.distinct().joinToString("\n") + "\n")
+    }
+
     fun render(c: Context) {
         Sample.on = true
         Momento.sample = listOf("17:30 · Book club", "Carry on · A Long Read · 9 min left")
@@ -42,6 +109,7 @@ object Matrix {
                 val bmp = whole(c, -10 - n, kind, s, d, Finish.VETRO, ground)
                 save(bmp, File(dir, "${kind.name.lowercase()}-${s.width.toInt()}x${s.height.toInt()}.png"))
             }
+            orientations(c, dir, d, ground)
             // Campata (19 Dec 2026): how long things last, at every size, in both agendas and both months
             for ((scene, name) in listOf(Sample.Scene.RUNNING to "running", Sample.Scene.AHEAD to "ahead")) {
                 Sample.scene = scene
@@ -150,11 +218,22 @@ object Matrix {
     fun whole(c: Context, id: Int, kind: Kind, size: SizeF, d: Float, finish: Finish, ground: Ground): Bitmap {
         val frame = Widgets.Frame(Math.round(size.width * d), Math.round(size.height * d), d)
         val (bmp, scene) = Widgets.draw(c, id, kind, frame, finish, ground)
+        // What the phone lays over the picture: the line, and the times that move
+        Canvas(bmp).apply {
+            scale(d, d)
+            scene.line?.let { l ->
+                val p = Paint(Paint.ANTI_ALIAS_FLAG); val r = l.rect.height() / 2
+                drawRoundRect(l.rect, r, r, p.apply { color = l.track })
+                drawRoundRect(l.rect.left, l.rect.top, l.rect.left + maxOf(l.rect.width() * l.value, r * 2), l.rect.bottom, r, r, p.apply { color = l.fill })
+            }
+            val np = if (scene.live.isEmpty()) null else Media.now(c)
+            if (np != null) scene.live.forEach { t -> save(); translate(t.rect.left, t.rect.top); t.draw(c, this, np); restore() }
+        }
         if (scene.listTop < 0f) return bmp
         val k = scene.listScale
         val all = com.cerniera.kit.Surface(finish, ground, size.width, if (scene.listFaceH > 0f) scene.listFaceH else size.height,
             Prefs.radius(c).toFloat(), 1.1f / d).scaled(k)
-        val rows = AgendaPainter.rows(c, id)
+        val rows = AgendaPainter.listed(c, id, size.width, all.h * k)
         val st = AgendaPainter.rowStyle(c, all, k, Widgets.detailed(c, id), rows)
         val cv = Canvas(bmp).apply { scale(d, d) }
         val bottom = if (scene.listBottom >= 0f) scene.listBottom else size.height - 6f

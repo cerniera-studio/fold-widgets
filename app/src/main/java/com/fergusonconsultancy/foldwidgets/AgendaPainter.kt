@@ -1,5 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Spec
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
 import com.cerniera.kit.Surface
 import android.Manifest
 import android.content.ContentUris
@@ -17,7 +20,9 @@ import java.util.Locale
 /** One occurrence of an event. All-day events are kept on their own calendar day. */
 class Occurrence(val eventId: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val colour: Int, val day: Int, val location: String = "", val calendar: Long = -1L,
     /** Its first and last days, and whether it is long enough to be drawn as a span (Campata, 19 Dec 2026). */
-    val first: Int = day, val last: Int = day, val span: Boolean = false)
+    val first: Int = day, val last: Int = day, val span: Boolean = false,
+    /** The calendar it is in, by name. */
+    val source: String = "")
 
 object Agenda {
     const val DAYS = 14
@@ -57,7 +62,7 @@ object Agenda {
             CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.DISPLAY_COLOR,
             CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.CALENDAR_ID,
-            CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
         )
         val hideDeclined = AgendaOptions.hideDeclined(c)
         val out = ArrayList<Occurrence>()
@@ -74,7 +79,7 @@ object Agenda {
                     if (if (allDay) last < today else end <= now) continue
                     // One that began before today and runs on belongs to today
                     out += Occurrence(cur.getLong(0), cur.getString(1)?.takeIf { it.isNotBlank() } ?: "Busy", begin, end, allDay,
-                        cur.getInt(5) or 0xFF000000.toInt(), maxOf(first, today), cur.getString(6)?.trim().orEmpty(), cur.getLong(7), first, last, d.span)
+                        cur.getInt(5) or 0xFF000000.toInt(), maxOf(first, today), cur.getString(6)?.trim().orEmpty(), cur.getLong(7), first, last, d.span, cur.getString(9).orEmpty())
                 }
             }
         }
@@ -171,6 +176,8 @@ object AgendaPainter : Painter {
         val now = System.currentTimeMillis()
         val hits = ArrayList<Hit>()
         hits += Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Agenda.openDay(c, now)), "Open calendar")
+        if (spec.size == SizeClass.TALL_SLIVER) return sliver(c, id, canvas, s, spec.pad, hits)
+        if (diary(spec.w, spec.h)) return diaryPage(c, id, canvas, s, spec, hits)
         // One line an event, no list to scroll: the smallest, the strips, and a column too thin for more
         val bare = spec.size == SizeClass.MICRO || spec.strip && s.h < 130f || minOf(s.w, s.h) < 130f
         val wide = s.w > s.h * 1.55f && s.w >= 240f
@@ -191,6 +198,8 @@ object AgendaPainter : Painter {
         val headW = (if (wide) s.w * 0.34f else s.w - p) - tx
         val dayP = c.ink(if (bare) 13f else 15f, s.ink(tx + 30f, p + 6f), 600)
         val monthP = c.meta(s.muted(tx + 30f, p + capNum), 1f, 13f)
+        // The month clear of the day above it: a y had run into the D of December (24 Dec 2026)
+        val monthAt = maxOf(capNum, 1f + capHeight(dayP) + 9f + capHeight(monthP))
         // The day in full where it fits, else its short name: never cut ("Wedne…")
         fun weekday(room: Float): String = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time).takeIf { dayP.measureText(it) <= room }
             ?: fit(SimpleDateFormat("EEE", Locale.getDefault()).format(cal.time), dayP, room)
@@ -202,9 +211,9 @@ object AgendaPainter : Painter {
             canvas.textTop(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, colW), p, y0 + dayP.textSize * 1.35f, monthP)
         } else {
             canvas.textTop(weekday(headW), tx, p + 1f, dayP)
-            canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + capNum, monthP)
+            canvas.drawText(fit(SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time), monthP, headW), tx, p + monthAt, monthP)
         }
-        val headBottom = p + capNum
+        val headBottom = p + if (bare || wide) capNum else monthAt
 
         if (!Agenda.allowed(c)) {
             val noteP = c.ink(13f, s.muted(s.w / 2, headBottom + 30f), 450)
@@ -293,6 +302,218 @@ object AgendaPainter : Painter {
             y += thisRow
         }
         return Scene(hits)
+    }
+
+    // ---- One column (24 Dec 2026) ---------------------------------------------------------------
+
+    /** One column wide: the date, then each event as a card, its time above its title and its calendar's colour down the side. */
+    private fun sliver(c: Context, id: Int, canvas: Canvas, s: Surface, p: Float, hits: ArrayList<Hit>): Scene {
+        val w = s.w - 2 * p; val cx = s.w / 2; val bottom = s.h - p; val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance(); val todayKey = Agenda.dayKey(cal)
+        val num = cal.get(Calendar.DAY_OF_MONTH).toString()
+        val numP = c.ink(if (w >= 76f) 38f else 34f, s.ink(cx, p + 14f), display = true)
+        val b = android.graphics.Rect(); numP.getTextBounds(num, 0, num.length, b)
+        canvas.drawText(num, cx - b.exactCenterX(), p - b.top, numP)
+        val dayP = c.label(s.muted(cx, p + 40f), 1f, 10f)
+        val day = SimpleDateFormat("EEE", Locale.getDefault()).format(cal.time).uppercase()
+        var y = p + b.height() + 9f
+        Sliver.centred(canvas, day, cx + dayP.textSize * 0.07f, y + capHeight(dayP), dayP)
+        y += capHeight(dayP) + 10f; Sliver.rule(canvas, s, p, y); y += 11f
+        fun say(text: String) {
+            val (tp, l) = Sliver.set(c, text, s.muted(cx, y + 20f), w, 5, listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f), 500)
+            l.forEachIndexed { i, t -> Sliver.centred(canvas, t, cx, y + i * tp.textSize * 1.3f + capHeight(tp), tp) }
+        }
+        if (!Agenda.allowed(c)) {
+            say("Tap to show your calendar")
+            hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
+            return Scene(hits)
+        }
+        val events = Agenda.ahead(c, id)
+        if (events.isEmpty()) { say(Campata.clear(AgendaOptions.days(c, id)).first); return Scene(hits) }
+        val x = p + BAR + 6f; val tw = s.w - p - x
+        val fmt = android.text.format.DateFormat.getTimeFormat(c)
+        val ee = java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+        class Card(val o: Occurrence, val time: String, val timeP: android.text.TextPaint, val titleP: android.text.TextPaint, val lines: List<String>) {
+            val lead = titleP.textSize * 1.2f
+            val height = capHeight(timeP) + 6f + (lines.size - 1) * lead + capHeight(titleP)
+        }
+        val cards = ArrayList<Card>(); var used = 0f
+        for (o in events) {
+            val d = Campata.date(o.day).format(ee); val t = fmt.format(java.util.Date(o.begin))
+            // The fullest wording that stands whole: the day and the time, then either alone
+            val says = when {
+                o.span -> listOf(if (o.day == todayKey && o.first < todayKey) "To " + Campata.date(o.last).format(ee) else "$d–${Campata.date(o.last).format(ee)}", d)
+                o.day == todayKey -> if (o.allDay) listOf("All day", "Today") else if (o.begin <= now) listOf("Now")
+                    else listOf(t, java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(o.begin)))
+                o.allDay -> listOf(d)
+                else -> listOf("$d $t", d)
+            }
+            val accent = s.accent(x + tw / 2, y + used)
+            val found = says.firstNotNullOfOrNull { v -> Sliver.line(c, v, accent, tw, listOf(11f, 10.5f, 10f), 600)?.let { v to it } } ?: (says.last() to c.ink(10f, accent, 600))
+            val (titleP, lines) = Sliver.set(c, o.title, s.ink(x + tw / 2, y + used + 12f), tw, if (tw < 50f) 3 else 2, listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f), 500)
+            val card = Card(o, fit(found.first, found.second, tw), found.second, titleP, lines)
+            if (used + card.height > bottom - y) break
+            cards += card; used += card.height + 14f
+        }
+        if (cards.isEmpty()) return Scene(hits)
+        // What is left over opens the space between them, so the last stands near the foot
+        val spare = bottom - y - (used - 14f)
+        val gap = 14f + if (cards.size > 1) (spare / (cards.size - 1)).coerceIn(0f, 14f) else 0f
+        for (k in cards) {
+            canvas.drawRoundRect(RectF(p, y, p + BAR, y + k.height + 1f), BAR / 2, BAR / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = k.o.colour })
+            canvas.textTop(k.time, x, y, k.timeP)
+            val base = y + capHeight(k.timeP) + 6f + capHeight(k.titleP)
+            k.lines.forEachIndexed { i, l -> canvas.drawText(l, x, base + i * k.lead, k.titleP) }
+            if (hits.size < 12) hits += Hit(RectF(0f, y - 5f, s.w, y + k.height + 5f), Act.Open(intent = Agenda.openEvent(c, k.o)), k.o.title)
+            y += k.height + gap
+        }
+        return Scene(hits)
+    }
+
+    // ---- 5x6, the diary (24 Dec 2026) -----------------------------------------------------------
+
+    /** Room for the diary page: the main screen's full widget. */
+    fun diary(w: Float, h: Float) = SizeClass.of(w, h) == SizeClass.CANVAS_STACKED && w >= 320f && h >= 300f
+    /** The diary keeps the pack's type sizes and shows more; only on the largest does it grow. */
+    fun diaryScale(w: Float, h: Float) = minOf(w / 385f, h / 440f).coerceIn(1f, 1.3f)
+
+    /** The event the diary sets above its list: what is on now or next with an hour to it, else the first there is. */
+    private fun upNext(events: List<Occurrence>) = events.firstOrNull { !it.allDay && !it.span } ?: events.firstOrNull()
+
+    /** The rows of a scrolling list on a face [w] by [h] dp: everything, less what the diary already shows above it. */
+    fun listed(c: Context, id: Int, w: Float, h: Float): List<Row> {
+        val events = Agenda.ahead(c, id)
+        return rows(c, id, if (diary(w, h)) events - setOfNotNull(upNext(events)) else events)
+    }
+
+    /** An event's hours, "13:00–14:00". */
+    private fun hours(c: Context, o: Occurrence): Pair<String, String> {
+        val f = android.text.format.DateFormat.getTimeFormat(c)
+        return f.format(java.util.Date(o.begin)) to f.format(java.util.Date(o.end))
+    }
+
+    private fun source(o: Occurrence) = o.source.substringBefore('@').trim().uppercase()
+
+    /**
+     * Four parts, a hairline between each: today's date, large, with what the days hold and whose calendars
+     * they come from; what is next; the diary itself, which scrolls through everything ahead; and, where
+     * there is height, the seven days to come with a dot for each calendar that has something in them.
+     */
+    private fun diaryPage(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec, hits: ArrayList<Hit>): Scene {
+        // Set out once unseen, to learn where the diary begins and what it can hold. At rest it ends on a whole
+        // entry, never through one or on a day's name with nothing under it (24 Dec 2026); the height left over
+        // opens the four gaps above it alike, so none of it lies empty at the foot.
+        val plan = diaryAt(c, id, Canvas(), s, spec, ArrayList(hits), 0f)
+        if (plan.listTop < 0f) return diaryAt(c, id, canvas, s, spec, hits, 0f)
+        val foot = if (plan.listBottom >= 0f) plan.listBottom else s.h - 6f
+        val k = spec.w / s.w
+        val list = listed(c, id, spec.w, spec.h)
+        val st = rowStyle(c, s, k, Widgets.detailed(c, id), list)
+        var y = plan.listTop; var end = y; var whole = true
+        for (r in list) {
+            y += st.height(r.event, r.first, r.event?.let { setTitle(c, st, it, s.w).count } ?: 1)
+            // One more entry within 10 dp of fitting is let in, the four gaps closing a little for it
+            if (y > foot + (if (r.event != null) 10f else 0f)) { whole = false; break }
+            if (r.event != null) end = y
+        }
+        if (whole && y <= foot || end <= plan.listTop) return diaryAt(c, id, canvas, s, spec, hits, 0f)
+        val spare = foot - end
+        val extra = spare / 4
+        val scene = diaryAt(c, id, canvas, s, spec, hits, extra)
+        return Scene(scene.hits, listTop = scene.listTop, listBottom = scene.listTop + (end - plan.listTop))
+    }
+
+    /** The diary's page, its four upper gaps opened by [extra] each. */
+    private fun diaryAt(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec, hits: ArrayList<Hit>, extra: Float): Scene {
+        val p = spec.pad; val right = s.w - p; val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance(); val todayKey = Agenda.dayKey(cal)
+        val events = Agenda.ahead(c, id)
+        // The date
+        val num = cal.get(Calendar.DAY_OF_MONTH).toString()
+        val numP = c.ink(54f, s.ink(p + 30f, p + 20f), display = true)
+        val b = android.graphics.Rect(); numP.getTextBounds(num, 0, num.length, b)
+        canvas.drawText(num, p - b.left, p - b.top, numP)
+        val headH = b.height().toFloat()
+        val tx = p + b.width() + 14f
+        val dayP = c.ink(17f, s.ink(tx + 40f, p + 12f), 600); val monP = c.meta(s.muted(tx + 40f, p + 34f), 1f, 13.5f)
+        val name = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time); val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(cal.time)
+        val block = capHeight(dayP) + 10f + capHeight(monP)
+        val dy = p + (headH - block) / 2
+        canvas.textTop(name, tx, dy, dayP); canvas.drawText(month, tx, dy + block, monP)
+        // What lies ahead, and the calendars it comes from
+        val today = events.count { it.day == todayKey }; val ahead = events.size - today
+        val left = tx + maxOf(dayP.measureText(name), monP.measureText(month)) + 18f
+        val sumP = c.meta(s.muted(right - 40f, dy), 1f, 12.5f)
+        val sum = listOf("$today today · $ahead ahead", "$today today").firstOrNull { sumP.measureText(it) <= right - left }
+        if (events.isNotEmpty() && sum != null) canvas.drawText(sum, right - sumP.measureText(sum), dy + capHeight(dayP), sumP)
+        val legP = c.meta(s.muted(right - 40f, dy + block), 1f, 11.5f)
+        val whose = events.groupBy { it.colour }.entries.sortedByDescending { it.value.size }.map { (k, v) -> k to source(v.first()).lowercase().replaceFirstChar { it.uppercase() } }.take(4)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        // As many as stand whole on the line, the busiest first, set to the right margin
+        fun span(l: List<Pair<Int, String>>) = l.sumOf { (legP.measureText(it.second) + 11f).toDouble() }.toFloat() + 12f * (l.size - 1)
+        var shown = whose.filter { it.second.isNotEmpty() }
+        while (shown.isNotEmpty() && span(shown) > right - left) shown = shown.dropLast(1)
+        if (shown.isNotEmpty()) {
+            var x = right - span(shown)
+            for ((k, n) in shown) {
+                canvas.drawCircle(x + 3f, dy + block - capHeight(legP) / 2, 3f, dot.apply { color = k })
+                canvas.drawText(n, x + 11f, dy + block, legP); x += 11f + legP.measureText(n) + 12f
+            }
+        }
+        var y = p + headH + 15f + extra
+        Sliver.rule(canvas, s, p, y); y += 15f + extra
+        if (!Agenda.allowed(c)) {
+            canvas.textTop("Tap to show your calendar", p, y, c.statement(s.ink(p + 80f, y)))
+            hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
+            return Scene(hits)
+        }
+        // What is next
+        val o = upNext(events)
+        if (o == null) {
+            val (say, note) = Campata.clear(AgendaOptions.days(c, id))
+            canvas.textTop(say, p, y, c.statement(s.ink(p + 80f, y)))
+            if (note != null) canvas.textTop(note, p, y + 24f, c.ink(13f, s.muted(p + 80f, y + 24f), 450))
+            y += 48f
+        } else {
+            val x = p + 13f; val lp = c.label(s.accent(x + 30f, y), 1f, 10.5f)
+            val on = !o.allDay && o.begin <= now
+            canvas.textTop(if (on) "NOW" else "UP NEXT", x, y, lp)
+            val when_ = dayName(o.day); val wp = c.label(s.muted(right - 30f, y), 1f, 10.5f)
+            canvas.textTop(when_, right - wp.measureText(when_) + wp.textSize * 0.14f, y, wp)
+            val tp = Sliver.line(c, o.title, s.ink(x + 80f, y + 22f), right - x, listOf(21f, 20f, 19f, 18f, 17f, 16f), 600) ?: c.ink(16f, s.ink(x + 80f, y + 22f), 600)
+            val base = y + capHeight(lp) + 11f + capHeight(tp)
+            canvas.drawText(com.cerniera.kit.Grammar.words(o.title, tp, right - x) ?: fit(o.title, tp, right - x), x, base, tp)
+            val mp = c.meta(s.muted(x + 60f, base + 14f), 1f, 13f)
+            val (from, to) = hours(c, o)
+            val said = when { o.span -> spanWords(o, false).firstOrNull() ?: "All day"; o.allDay -> "All day"; else -> "$from–$to" } + if (o.location.isNotEmpty()) "  ·  ${o.location}" else ""
+            val end = base + 11f + capHeight(mp)
+            canvas.drawText(fitWords(said, mp, right - x), x, end, mp)
+            canvas.drawRoundRect(RectF(p, y, p + BAR, end), BAR / 2, BAR / 2, dot.apply { color = o.colour })
+            hits += Hit(RectF(0f, y - 12f, s.w, end + 12f), Act.Open(intent = Agenda.openEvent(c, o)), o.title)
+            y = end
+        }
+        y += 15f + extra; Sliver.rule(canvas, s, p, y)
+        // The seven days to come
+        var foot = -1f
+        if (spec.h >= 450f) {
+            val high = 47f; val top = s.h - p - high
+            foot = top - 13f
+            Sliver.rule(canvas, s, p, foot + 1f)
+            val cw = (s.w - 2 * p) / 7f
+            for (i in 0 until 7) {
+                val d = java.time.LocalDate.now().plusDays(i.toLong()); val key = Campata.key(d); val cx = p + cw * (i + 0.5f)
+                val letter = d.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).uppercase()
+                val lp = c.label(if (i == 0) s.accent(cx, top) else s.muted(cx, top), 1f, 9.5f)
+                Sliver.centred(canvas, letter, cx + 0.6f, top + capHeight(lp), lp)
+                val np = c.ink(16f, if (i == 0) s.accent(cx, top + 20f) else s.ink(cx, top + 20f), 600)
+                Sliver.centred(canvas, "${d.dayOfMonth}", cx, top + 29f, np)
+                val has = events.filter { key in it.first..it.last || it.day == key }.map { it.colour }.distinct().take(3)
+                has.forEachIndexed { n, k -> canvas.drawCircle(cx + (n - (has.size - 1) / 2f) * 7f, top + 40f, 2.2f, dot.apply { color = k }) }
+                if (hits.size < 12) hits += Hit(RectF(p + cw * i, foot, p + cw * (i + 1), s.h), Act.Open(intent = Agenda.openDay(c, d.atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())), d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())))
+            }
+        }
+        if (events.size <= 1) return Scene(hits)
+        return Scene(hits, listTop = y + 13f + extra, listBottom = foot)
     }
 
     /** A row of the agenda: a day's heading or an event, with the pieces of any span's line that pass it. */
@@ -385,8 +606,9 @@ object AgendaPainter : Painter {
     /** A title's lines and, for a span, its words and the line (from 0) they stand on. */
     class Title(val lines: List<String>, val words: String? = null, val on: Int = 0) { val count get() = maxOf(lines.size, on + 1) }
 
-    /** The measures the scrolling list shares with the widget. */
-    class RowStyle(val x0: Float, val tall: Boolean, val timeW: Float, val margin: Float, val roomy: Boolean = true) {
+    /** The measures the scrolling list shares with the widget. [margin]: where the words end at the right. [edge]: the widget's own margin, where the diary sets the calendar's name; -1 where it has none. [both]: the diary's hours fit one line. */
+    class RowStyle(val x0: Float, val tall: Boolean, val timeW: Float, val margin: Float, val roomy: Boolean = true, val edge: Float = -1f, val both: Boolean = false) {
+        val diary get() = edge >= 0f
         val labelH = 11f + 9f
         /** A title set on [lines] lines adds a line's height to the row (27 Nov 2026). */
         fun height(o: Occurrence?, first: Boolean, lines: Int = 1) =
@@ -404,7 +626,7 @@ object AgendaPainter : Painter {
      * beneath it: the widget audit's agenda fault.
      */
     fun setTitle(c: Context, st: RowStyle, o: Occurrence, width: Float): Title {
-        val titleX = if (o.allDay) st.x0 + 11f else st.x0 + 11f + st.timeW
+        val titleX = if (o.allDay && !st.diary) st.x0 + 11f else st.x0 + 11f + st.timeW
         val room = (width - st.margin - titleX).coerceAtLeast(20f)
         val tp = titlePaint(c, 0)
         val lines = wrap(o.title, tp, room, 2)
@@ -452,6 +674,15 @@ object AgendaPainter : Painter {
         val widest = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 22); set(Calendar.MINUTE, 58) }
         val timeW = c.ink(14.5f, 0, 600).measureText(fmt.format(widest.time)) + 8f
         val x0 = if (wide) s.w * 0.34f + 8f else p
+        if (diary(s.w * k, s.h * k)) {
+            // The hours in full where they take no more than a quarter of the width, else the end beneath the start
+            val tp = c.ink(13.5f, 0, 600)
+            val full = rows.mapNotNull { it.event }.filter { !it.allDay }.maxOfOrNull { o -> hours(c, o).let { (a, b) -> tp.measureText("$a–$b") } } ?: 0f
+            val both = full <= s.w * 0.25f
+            val lp = c.label(0, 1f, 9.5f)
+            val calW = rows.maxOfOrNull { r -> r.event?.let { lp.measureText(source(it)) } ?: 0f }?.coerceAtMost(s.w * 0.2f) ?: 0f
+            return RowStyle(x0 + laneRoom(x0, lanes(rows), 7f), detailed, (if (both) maxOf(full, tp.measureText("All day")) else timeW) + 12f, p + (if (calW > 0f) calW + 12f else 0f), true, p, both)
+        }
         return RowStyle(x0 + laneRoom(x0, lanes(rows), if (wide) s.w * 0.34f - 2f else 7f), detailed, timeW, p, s.h >= 220f)
     }
 
@@ -476,8 +707,21 @@ object AgendaPainter : Painter {
         bars(cv, st.x0, r, o, extra + if (detailed) 32f else 17f, st.height(o, false, title.count), 1.1f / s.hairline)
         val tx0 = st.x0 + 11f
         val time = when { o.allDay -> ""; o.begin <= now -> "Now"; else -> fmt.format(java.util.Date(o.begin)) }
-        val titleX = if (time.isEmpty()) tx0 else tx0 + st.timeW
-        if (time.isNotEmpty()) {
+        val titleX = if (time.isEmpty() && !st.diary) tx0 else tx0 + st.timeW
+        if (st.diary) {
+            val (from, to) = hours(c, o)
+            val timeP = c.ink(13.5f, s.ink(tx0, sampleY), 600)
+            if (o.allDay) cv.drawText("All day", tx0, firstMid + capHeight(timeP) / 2, c.ink(13.5f, s.muted(tx0, sampleY), 500))
+            else if (st.both) cv.drawText("$from–$to", tx0, firstMid + capHeight(timeP) / 2, timeP)
+            else {
+                cv.drawText(from, tx0, firstMid + capHeight(timeP) / 2, timeP)
+                if (detailed) { val e = c.meta(s.muted(tx0, sampleY)); cv.drawText("– $to", tx0, firstMid + 17f + capHeight(e) / 2, e) }
+            }
+            // Whose it is, at the right margin
+            val lp = c.label(s.muted(width - st.edge - 30f, sampleY), 1f, 9.5f)
+            val room = st.margin - st.edge - 12f
+            if (room > 0f) { val n = fit(source(o), lp, room + 1f); cv.drawText(n, width - st.edge - lp.measureText(n) + lp.textSize * 0.14f, firstMid + capHeight(lp) / 2, lp) }
+        } else if (time.isNotEmpty()) {
             val timeP = c.ink(14.5f, s.ink(tx0, sampleY), 600)
             cv.drawText(fit(time, timeP, st.timeW), tx0, firstMid + capHeight(timeP) / 2, timeP)
         }
@@ -489,7 +733,7 @@ object AgendaPainter : Painter {
         }
         if (detailed) {
             val detailP = c.meta(s.muted(titleX + 30f, sampleY))
-            cv.drawText(detail(c, o, detailP, width - p - titleX), titleX, firstMid + extra + 17f + capHeight(detailP) / 2, detailP)
+            cv.drawText(if (st.diary) fitWords(o.location, detailP, width - p - titleX) else detail(c, o, detailP, width - p - titleX), titleX, firstMid + extra + 17f + capHeight(detailP) / 2, detailP)
         }
     }
 

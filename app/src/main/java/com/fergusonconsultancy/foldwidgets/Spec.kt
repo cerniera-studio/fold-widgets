@@ -1,55 +1,5 @@
 package com.fergusonconsultancy.foldwidgets
 
-/** The shapes a widget is composed for, by its size alone. Every painter asks this, and nothing else, what it is. */
-enum class SizeClass {
-    /** 1x1: the one thing it is about. */
-    MICRO,
-    /** 2x1 and 3x1. */
-    STRIP_NARROW,
-    /** 4x1 to 6x1. */
-    STRIP_WIDE,
-    /** Two columns, three rows or more. */
-    TALL_COLUMN,
-    /** Wide and tall enough for two columns side by side. */
-    CANVAS_SPLIT,
-    /** Large: everything down the one column. */
-    CANVAS_STACKED,
-    /** The medium tiles: 2x2, 3x2, 4x2. */
-    SQUARE;
-
-    companion object {
-        fun of(w: Float, h: Float): SizeClass = when {
-            w < 140f && h < 140f -> MICRO
-            h < 125f && w < 290f -> STRIP_NARROW
-            h < 145f && w >= 290f && w / h >= 2f -> STRIP_WIDE
-            w < 245f && h >= 260f -> TALL_COLUMN
-            w >= 400f && h >= 210f && w / h >= 1.25f -> CANVAS_SPLIT
-            w >= 245f && h >= 220f -> CANVAS_STACKED
-            else -> SQUARE
-        }
-    }
-}
-
-/**
- * What every painter knows of the widget it fills (23 Dec 2026): its [size] class, and [pad], the one
- * margin on all four sides. Each painter had worked out its own, from its own breakpoints, so two
- * widgets of the same size side by side began their content at different distances from the glass.
- *
- * [w] and [h] are the widget's true size in dp. A painter whose canvas is scaled by [k] (the agenda
- * on a large widget) works in units [k] times larger, and [pad] is given in those.
- */
-class Spec(val w: Float, val h: Float, private val k: Float = 1f) {
-    val size = SizeClass.of(w, h)
-    val pad = inset(w, h) / k
-    val strip get() = size == SizeClass.STRIP_NARROW || size == SizeClass.STRIP_WIDE
-
-    companion object {
-        fun inset(w: Float, h: Float) = (minOf(w, h) * 0.065f).coerceIn(10f, 20f)
-        /** For a surface already measured in units [k] times larger. */
-        fun of(s: com.cerniera.kit.Surface, k: Float = 1f) = Spec(s.w * k, s.h * k, k)
-    }
-}
-
 /**
  * How a widget's details are set out: [rows] full rows of [cols], then [lone] a last one on a line of its
  * own across the width, so no tile is ever left alone beside an empty space. [cols] 1: every detail is a

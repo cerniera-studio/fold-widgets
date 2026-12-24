@@ -1,5 +1,9 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
+import com.cerniera.kit.Spec
+import com.cerniera.kit.Grammar
 import com.cerniera.kit.Surface
 import com.cerniera.kit.lum
 import android.content.Context
@@ -27,7 +31,8 @@ import android.graphics.Shader
  * - Wide, for long thin shapes: artwork the full height on the left, everything else beside it.
  *
  * One control: play and pause (Mechack, 31 Oct). Everything else is done in the player, which any
- * other tap on the widget opens.
+ * other tap on the widget opens. The two largest, 5x6 and 2x6, carry previous and next as well, and
+ * the track's album and times (Mechack, 23 Dec 2026).
  */
 object MusicPainter : Painter {
 
@@ -41,9 +46,12 @@ object MusicPainter : Painter {
             // A strip only just longer than it is tall has no room for words beside the artwork: the artwork is the widget
             SizeClass.STRIP_NARROW -> if (w < h * 1.7f) cover(c, canvas, s, np, p) else wide(c, canvas, s, np, p)
             SizeClass.STRIP_WIDE -> wide(c, canvas, s, np, p)
-            SizeClass.TALL_COLUMN -> if (w < 220f) slim(c, canvas, s, np, p) else portrait(c, canvas, s, np, p)
+            SizeClass.TALL_SLIVER -> sliver(c, canvas, s, np, p)
+            SizeClass.TALL_COLUMN -> (if (h >= w * 1.6f + 150f) tallPage(c, canvas, s, np, p) else null)
+                ?: if (w < 220f) slim(c, canvas, s, np, p) else portrait(c, canvas, s, np, p)
             SizeClass.CANVAS_SPLIT -> landscape(c, canvas, s, np, p)
             SizeClass.CANVAS_STACKED -> when {
+                w >= 320f && h >= 330f && np != null -> page(c, canvas, s, np, p)
                 w >= h * 1.25f -> landscape(c, canvas, s, np, p)
                 h > w * 1.1f -> portrait(c, canvas, s, np, p)   // nearly a column: the artwork full width
                 else -> poster(c, canvas, s, np, p)
@@ -55,6 +63,240 @@ object MusicPainter : Painter {
                 else -> stack(c, canvas, s, np, p)       // 4x2 and 3x2 on the cover screen
             }
         }
+    }
+
+    // ---- One column, and the two editorial layouts (24 Dec 2026) --------------------------------
+
+    /**
+     * One column wide: the artwork square across it, the words and the disc down the middle, the line at its
+     * full width beneath the disc (squeezed beside it, it was a dash). Where there is height, the album and
+     * the track's times fill it, each under its label.
+     */
+    private fun sliver(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
+        val w = s.w - 2 * p; val cx = s.w / 2; val foot = s.h - p
+        val r = (w * 0.27f).coerceIn(16f, 20f)
+        val (tp, title) = Sliver.set(c, titleOf(np), s.ink(cx, s.h * 0.4f), w, 4, listOf(14f, 13f, 12f, 11.5f, 11f).filter { it <= 12f || w >= 90f }, 600)
+        val (ap, artist) = Sliver.set(c, artistOf(c, np), s.muted(cx, s.h * 0.5f), w, 2, listOf(11.5f, 11f, 10.5f, 10f), 500)
+        val lead = tp.textSize * 1.2f; val under = ap.textSize * 1.25f
+        val words = title.size * lead + 3f + artist.size * under
+        val line = np != null && np.duration > 0
+        val transport = 2 * r + (if (line) 14f else 0f)
+        val facts = facts(np).filter { it.first != "Played" }
+        // The album's name whole, on two lines if it must be
+        val album = np?.album.orEmpty()
+        val (alP, al) = Sliver.set(c, album, s.ink(cx, s.h * 0.6f), w, 2, listOf(12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f), 600)
+        val more = if (album.isNotEmpty() && al.size > 1) 13f else 0f
+        var n = facts.size
+        fun need(k: Int) = w + 12f + words + 12f + transport + (if (k > 0) 18f + (k - 1) * Sliver.STAT_ROW + Sliver.STAT + more else 0f)
+        while (n > 0 && need(n) > foot - p) n--
+        // The artwork gives way only when the words and the disc would have no room
+        val a = minOf(w, foot - p - (need(n) - w)).coerceAtLeast(24f)
+        // What is over opens every gap alike, the facts' own rows included, so no one hollow is left
+        val slack = (foot - p - (need(n) - w + a)).coerceAtLeast(0f) / (if (n > 0) 3.5f + (n - 1) * 0.6f else 2f)
+        var y = p
+        artwork(cv, RectF(cx - a / 2, y, cx + a / 2, y + a), np, s, 8f); y += a + 12f + slack
+        for (l in title) { Sliver.centred(cv, l, cx, y + capHeight(tp), tp); y += lead }
+        y += 3f
+        for (l in artist) { Sliver.centred(cv, l, cx, y + capHeight(ap), ap); y += under }
+        val live = ArrayList<Ticker>()
+        if (n > 0) {
+            y += 9f + slack * 0.75f - under * 0.3f; Sliver.rule(cv, s, p, y); y += 9f + slack * 0.75f
+            for ((label, value, what) in facts.take(n)) {
+                if (label == "Album") {
+                    Sliver.stat(c, cv, s, label, "", cx, y, w)
+                    al.forEachIndexed { i, l -> Sliver.centred(cv, l, cx, y + Sliver.STAT + i * 13f, alP) }
+                    y += more
+                } else Sliver.stat(c, cv, s, label, if (what != null) "" else value, cx, y, w)
+                what?.let { live += Ticker(RectF(p, y + 9f, s.w - p, y + 24f), it, 12f, s.ink(cx, y), 0, 600) }
+                y += Sliver.STAT_ROW + slack * 0.6f
+            }
+        }
+        val cy = foot - (if (line) 14f else 0f) - r
+        disc(cv, s, np, cx, cy, r, r * 0.78f)
+        return Scene(taps(c, s, np, cx, cy, r), if (line) progress(s, np, RectF(p, foot - 3f, s.w - p, foot)) else null, live = live)
+    }
+
+    /** What is known of the track, label and value; the third says which of them moves as it plays. */
+    private fun facts(np: NowPlaying?): List<Triple<String, String, Ticker.What?>> {
+        if (np == null) return emptyList()
+        val out = ArrayList<Triple<String, String, Ticker.What?>>()
+        if (np.album.isNotEmpty()) out += Triple("Album", np.album, null)
+        if (np.duration > 0) {
+            out += Triple("Length", np.length(), null)
+            out += Triple("Left", np.left(), Ticker.What.LEFT)
+            out += Triple("Played", np.played(), Ticker.What.PLAYED)
+        }
+        return out
+    }
+
+    /** The title in Italiana, as large as [room] and [w] allow on up to three lines; null under [least], where its hairlines would not hold. */
+    private fun display(c: Context, text: String, colour: Int, w: Float, room: Float, most: Float, least: Float): Pair<android.text.TextPaint, List<String>>? {
+        var size = most
+        while (size >= least) {
+            val p = c.ink(size, colour, display = true)
+            val n = (room / (size * 1.12f)).toInt().coerceIn(0, 3)
+            if (n > 0 && fitsWhole(text, p, w, n)) return p to even(text, p, w, n)
+            size -= 1f
+        }
+        return null
+    }
+
+    /** The times above the line, the line itself, then previous, play and next. Its height is [TRANSPORT] and the disc. */
+    private fun transport(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float, r: Float, k: Float): Pair<List<Hit>, Pair<Line?, List<Ticker>>> {
+        val cx = s.w / 2; val cy = s.h - p - r
+        val live = ArrayList<Ticker>()
+        val y = cy - r - 14f * k
+        val line = progress(s, np, RectF(p, y - 1.6f * k, s.w - p, y + 1.6f * k))
+        if (np != null && line != null) {
+            val size = 11.5f * k
+            live += Ticker(RectF(p, y - 8f * k - size, p + 60f * k, y - 5f * k), Ticker.What.DONE, size, s.muted(p + 20f, y), -1)
+            val total = c.ink(size, s.muted(s.w - p - 20f, y), 500)
+            cv.drawText(np.length(), s.w - p - total.measureText(np.length()), y - 7f * k, total)
+        }
+        disc(cv, s, np, cx, cy, r, r * 0.78f)
+        val hits = ArrayList(taps(c, s, np, cx, cy, r))
+        if (np != null) {
+            val out = minOf(r * 2.9f, s.w / 2 - p - r * 0.7f)
+            val reach = maxOf(24f, r * 0.95f)
+            for ((dir, can, act, name) in listOf(Skip(-1, np.canPrevious, TapReceiver.ACTION_PREVIOUS, "Previous"), Skip(1, np.canNext, TapReceiver.ACTION_NEXT, "Next"))) {
+                val x = cx + dir * out
+                Glyphs.skip(cv, x, cy, r * 0.62f, dir, if (can) s.ink(x, cy) else s.faint(x, cy))
+                if (can) hits += Hit(RectF(x - reach, cy - reach, x + reach, cy + reach), Act.Send(act), name)
+            }
+        }
+        return hits to (line to live)
+    }
+    private data class Skip(val dir: Int, val can: Boolean, val act: String, val name: String)
+    /** What the transport takes above its disc. */
+    private const val TRANSPORT = 32f
+
+    /**
+     * 5x6, the main screen's full widget: a page about the track. The artwork stands at the left with what is
+     * known of it on a ruled rail at the right; the title runs the full width beneath in Italiana, large
+     * enough here for its hairlines to hold; the times, the line and the three controls close the page.
+     */
+    private fun page(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene {
+        val k = (minOf(s.w, s.h) / 385f).coerceIn(0.9f, 1.25f)
+        val w = s.w - 2 * p
+        val r = 25f * k
+        val end = s.h - p - 2 * r - TRANSPORT * k - 14f * k
+        val artistP = c.meta(s.muted(s.w / 2, s.h * 0.7f), k, 14f)
+        val colour = s.ink(s.w / 2, s.h * 0.62f)
+        // The title first, at most two fifths of the page; the artwork has the rest
+        val all = end - p - capHeight(artistP) - 28f * k
+        val set = display(c, titleOf(np), colour, w, all * 0.40f, 62f * k, 28f)
+            ?: Sliver.set(c, titleOf(np), colour, w, 2, listOf(26f, 24f, 22f, 20f, 18f).map { it * k }, 600)
+        val (tp, title) = set
+        val lead = tp.textSize * 1.12f
+        val b = android.graphics.Rect(); tp.getTextBounds(title.first(), 0, title.first().length, b)
+        // The last line's own tail, so a g in the title never runs into the artist
+        val titleH = (title.size - 1) * lead - b.top + tail(tp, title.last())
+        val a = minOf(w * 0.56f, all - titleH)
+        val art = RectF(p, p, p + a, p + a)
+        artwork(cv, art, np, s, 14f * k)
+        val live = ArrayList<Ticker>()
+        rail(c, cv, s, np, art.right + 18f * k, art.top, s.w - p, art.bottom, k, live)
+        // What the artwork couldn't take is shared above and below the words
+        val spare = (all - titleH - a).coerceAtLeast(0f)
+        var y = art.bottom + 18f * k + spare * 0.5f - b.top
+        for (l in title) { cv.drawText(l, p, y, tp); y += lead }
+        y -= lead
+        cv.drawText(fit(artistOf(c, np), artistP, w), p, y + tail(tp, title.last()) + 10f * k + capHeight(artistP) + minOf(5f * k, spare * 0.15f), artistP)
+        val (hits, foot) = transport(c, cv, s, np, p, r, k)
+        return Scene(hits, foot.first, live = live + foot.second)
+    }
+
+    /** The ruled rail beside the artwork: the player, then a fact to a row, a hairline between each. Label over value where the rows are tall enough, else side by side. */
+    private fun rail(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, x0: Float, top: Float, x1: Float, bottom: Float, k: Float, live: MutableList<Ticker>) {
+        val w = x1 - x0
+        eyebrow(c, cv, x0, top + 3f * k, w, 11f * k, np, s)
+        val facts = facts(np)
+        if (facts.isEmpty()) return
+        val start = top + 22f * k
+        val row = (bottom - start) / facts.size
+        val over = row >= 38f * k
+        for ((i, f) in facts.withIndex()) {
+            val y = start + i * row
+            cv.drawLine(x0, y, x1, y, Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 0.75f; color = (s.ink(x0 + w / 2, y) and 0x00FFFFFF) or 0x1F000000 })
+            val lp = c.label(s.muted(x0 + 20f, y), k, 9.5f); val size = (if (over) 15f else 13f) * k
+            val caps = f.first.uppercase()
+            if (over) {
+                val block = capHeight(lp) + 8f * k + size * 0.7f
+                val t = y + (row - block) / 2 + 1f
+                cv.textTop(caps, x0, t, lp)
+                val base = t + block
+                val what = f.third
+                if (what != null) live += Ticker(RectF(x0, base - size, x1, base + size * 0.32f), what, size, s.ink(x0 + 20f, base), -1, 600)
+                else { val vp = c.ink(size, s.ink(x0 + 20f, base), 600); cv.drawText(Grammar.words(f.second, vp, w) ?: fit(f.second, vp, w), x0, base, vp) }
+            } else {
+                val mid = y + row / 2
+                cv.drawText(caps, x0, mid + capHeight(lp) / 2, lp)
+                val vx = x0 + lp.measureText(caps) + 10f * k
+                val base = mid + size * 0.35f
+                val what = f.third
+                if (what != null) live += Ticker(RectF(vx, base - size, x1, base + size * 0.32f), what, size, s.ink(x1 - 20f, base), 1, 600)
+                else { val vp = c.ink(size, s.ink(x1 - 20f, base), 600); val v = Grammar.words(f.second, vp, x1 - vx) ?: fit(f.second, vp, x1 - vx); cv.drawText(v, x1 - vp.measureText(v), base, vp) }
+            }
+        }
+    }
+
+    /**
+     * 2x6: the tall column as a page. The artwork across it, the title in Italiana, then the album and the
+     * track's times on three ruled lines, the scrubber and the controls. Null when the height can't hold it.
+     */
+    private fun tallPage(c: Context, cv: Canvas, s: Surface, np: NowPlaying?, p: Float): Scene? {
+        val w = s.w - 2 * p
+        // How much is played joins them on the tallest
+        val facts = facts(np).filter { it.first != "Played" || s.h >= w * 2.2f + 210f }
+        if (facts.isEmpty()) return null
+        val r = 21f
+        val end = s.h - p - 2 * r - TRANSPORT
+        val artistP = c.meta(s.muted(s.w / 2, s.h * 0.6f), 1f, 13f)
+        val under = capHeight(artistP) + 9f
+        val room = end - 12f - facts.size * 25f - 14f - under - 14f - (p + w)
+        val (tp, title) = display(c, titleOf(np), s.ink(s.w / 2, s.h * 0.55f), w, minOf(room, 110f), 44f, 25f)
+            ?: Sliver.set(c, titleOf(np), s.ink(s.w / 2, s.h * 0.55f), w, 2, listOf(19f, 18f, 17f, 16f, 15f), 600)
+        val lead = tp.textSize * 1.12f
+        val b = android.graphics.Rect(); tp.getTextBounds(title.first(), 0, title.first().length, b)
+        val drop = tail(tp, title.last())
+        val titleH = (title.size - 1) * lead - b.top + drop
+        if (titleH > room + w * 0.2f) return null
+        val a = minOf(w, w + room - titleH)
+        // Over and above that, the rows open first (to 34), then the space between the parts
+        val spare = (room - titleH).coerceAtLeast(0f)
+        val pitch = 25f + minOf(spare * 0.4f / facts.size, 9f)
+        val slack = (spare - (pitch - 25f) * facts.size) / 3.5f
+        artwork(cv, RectF(s.w / 2 - a / 2, p, s.w / 2 + a / 2, p + a), np, s, 12f)
+        var y = p + a + 14f + slack - b.top
+        for (l in title) { cv.drawText(l, p, y, tp); y += lead }
+        y -= lead
+        cv.drawText(fit(artistOf(c, np), artistP, w), p, y + drop + under, artistP); y += drop + under + 14f + slack
+        val live = ArrayList<Ticker>()
+        for ((i, f) in facts.withIndex()) {
+            val t = y + i * pitch; val mid = t + pitch / 2
+            Sliver.rule(cv, s, p, t)
+            val lp = c.label(s.muted(p + 20f, mid), 1f, 9.5f)
+            cv.drawText(f.first.uppercase(), p, mid + capHeight(lp) / 2, lp)
+            val x = p + lp.measureText(f.first.uppercase()) + 10f
+            val what = f.third
+            if (what != null) live += Ticker(RectF(x, mid - 9f, s.w - p, mid + 9f), what, 13f, s.ink(s.w - p - 20f, mid), 1, 600)
+            else { val vp = c.ink(13f, s.ink(s.w - p - 20f, mid), 600); val v = Grammar.words(f.second, vp, s.w - p - x) ?: fit(f.second, vp, s.w - p - x)
+                cv.drawText(v, s.w - p - vp.measureText(v), mid + 13f * 0.35f, vp) }
+        }
+        val (hits, foot) = transport(c, cv, s, np, p, r, 1f)
+        return Scene(hits, foot.first, live = live + foot.second)
+    }
+
+    /** How far [line] reaches below its baseline. */
+    private fun tail(p: Paint, line: String): Float { val b = android.graphics.Rect(); p.getTextBounds(line, 0, line.length, b); return maxOf(0f, b.bottom.toFloat()) }
+
+    /** The touch areas every arrangement has: the player everywhere, the disc in its place. */
+    private fun taps(c: Context, s: Surface, np: NowPlaying?, cx: Float, cy: Float, r: Float): List<Hit> {
+        val hits = ArrayList<Hit>()
+        Media.openAct(c, np)?.let { hits.add(Hit(RectF(0f, 0f, s.w, s.h), it, "Open ${np?.app ?: "player"}")) }
+        val reach = maxOf(r * 1.3f, 24f)
+        hits += Hit(RectF(cx - reach, cy - reach, cx + reach, cy + reach), Act.Send(TapReceiver.ACTION_PLAY), if (np?.playing == true) "Pause" else "Play")
+        return hits
     }
 
     // ---- Arrangements ---------------------------------------------------------------------------
@@ -227,12 +469,22 @@ object MusicPainter : Painter {
         val tw = s.w - x0 - p
         var y = p + 1f * k
         if (s.h >= 128f) { eyebrow(c, cv, x0, y, tw, 9.5f * k, np, s); y += 9.5f * k * 1.4f + 8f * k }
-        val titleP = c.ink(15f * k, s.ink(x0 + tw / 2, y + 8f * k), 600)
-        cv.textTop(fit(titleOf(np), titleP, tw), x0, y, titleP); y += titleP.textSize * 1.3f
-        val artistP = c.meta(s.muted(x0 + tw / 2, y + 6f * k), k)
-        cv.textTop(fit(artistOf(c, np), artistP, tw), x0, y, artistP); y += artistP.textSize * 1.2f
-
         val r = 18f * k
+        // The title whole wherever it can be: a second line where there is height, then a smaller size
+        var artistP = c.meta(s.muted(x0 + tw / 2, y + 6f * k), minOf(k, 1.25f))
+        val room = s.h - p - 2 * r - 6f - y - artistP.textSize * 1.25f
+        val colour = s.ink(x0 + tw / 2, y + 8f * k)
+        var tp = c.ink(15f * k, colour, 600); var lines = listOf<String>()
+        for (size in generateSequence(15f * k) { it - 0.5f }.takeWhile { it >= 13f }) {
+            tp = c.ink(size, colour, 600)
+            val n = (room / (size * 1.2f)).toInt().coerceIn(1, 2)
+            if (fitsWhole(titleOf(np), tp, tw, n)) { lines = even(titleOf(np), tp, tw, n); break }
+        }
+        if (lines.isEmpty()) lines = wrap(titleOf(np), tp, tw, (room / (tp.textSize * 1.2f)).toInt().coerceIn(1, 2))
+        // The artist never larger than the title it stands under
+        if (artistP.textSize > tp.textSize * 0.9f) artistP = c.ink(maxOf(tp.textSize * 0.9f, 12f), artistP.color, 500)
+        for (l in lines) { cv.textTop(l, x0, y, tp); y += tp.textSize * 1.2f }
+        cv.textTop(fit(artistOf(c, np), artistP, tw), x0, y + 2f, artistP)
         return foot(c, cv, s, np, x0, s.w - p, s.h - p - r, r, 1.4f * k, 12f * k)
     }
 
@@ -417,11 +669,7 @@ object MusicPainter : Painter {
         val cx = right - r
         val line = progress(s, np, RectF(left, cy - thickness, cx - r - gap, cy + thickness))
         disc(cv, s, np, cx, cy, r, r * 0.78f)
-        val hits = ArrayList<Hit>()
-        Media.openAct(c, np)?.let { hits.add(Hit(RectF(0f, 0f, s.w, s.h), it, "Open ${np?.app ?: "player"}")) }
-        val reach = maxOf(r * 1.3f, 24f)
-        hits += Hit(RectF(cx - reach, cy - reach, cx + reach, cy + reach), Act.Send(TapReceiver.ACTION_PLAY), if (np?.playing == true) "Pause" else "Play")
-        return Scene(hits, line)
+        return Scene(taps(c, s, np, cx, cy, r), line)
     }
 
     /** [b] scaled to cover [r], centred. */

@@ -1,5 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Spec
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
 import com.cerniera.kit.Surface
 import android.Manifest
 import android.content.Context
@@ -364,10 +367,11 @@ object WeatherPainter : Painter {
         val say = voice(fc, Sample.now())
         // A strip runs along its length; a medium tile twice as wide as it is tall is two side by side
         when {
+            spec.size == SizeClass.TALL_SLIVER -> sliver(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
             spec.size == SizeClass.MICRO -> micro(c, canvas, s, fc, place, spec.pad, ::on, say)
             spec.size == SizeClass.STRIP_NARROW -> brief(c, canvas, s, fc, place, spec.pad, ::on, say)
             spec.size == SizeClass.STRIP_WIDE -> strip(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
-            spec.size == SizeClass.SQUARE && s.w >= s.h * 2f -> pair(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
+            spec.size == SizeClass.SQUARE && (s.w >= s.h * 2f || s.w >= 330f && s.w >= s.h * 1.7f) -> pair(c, canvas, s, fc, place, spec.pad, ::on, Widgets.forecast(c, id), say)
             else -> column(c, canvas, s, fc, place, spec, ::on, say)
         }
         // Read aloud whatever the size: a widget too small to write the words still says them
@@ -395,6 +399,10 @@ object WeatherPainter : Painter {
         fun draw(cv: Canvas, x: Float, y: Float, colour: Int) {
             paint.color = colour
             lines.forEachIndexed { i, l -> cv.textTop(l, x, y + i * step, paint) }
+        }
+        fun drawCentred(cv: Canvas, cx: Float, y: Float, colour: Int) {
+            paint.color = colour
+            lines.forEachIndexed { i, l -> cv.textTop(l, cx - paint.measureText(l) / 2, y + i * step, paint) }
         }
         /** Set against the right margin, the last line standing on [base]. */
         fun drawRight(cv: Canvas, right: Float, base: Float, colour: Int) {
@@ -468,7 +476,7 @@ object WeatherPainter : Painter {
         val g = (w * 0.32f).coerceIn(18f, 34f)
         val tp = figure(c, s, fc.temp, p + 20f, (top + end) / 2, 72f, w - g - 8f, end - top)
         val ink = BigTemp.inkHeight(tp, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, top + (end - top - ink) / 2 + ink - BigTemp.below(tp, fc.temp), tp)
+        BigTemp.draw(cv, fc.temp, p, top + (end - top - ink) / 2 + ink - BigTemp.below(tp, fc.temp), tp)
         sky(cv, s, fc, right - g / 2, (top + end) / 2, g)
     }
 
@@ -477,6 +485,97 @@ object WeatherPainter : Painter {
         val n = h.at(Sample.now())
         if (n < 0) null else (n until minOf(n + 3, h.chance.size)).maxOfOrNull { h.chance[it] }?.takeIf { it >= Coro.LIKELY }
     }
+
+    // ---- One column wide -----------------------------------------------------------------------
+
+    /**
+     * The cover screen on its side, or a single column (24 Dec 2026): the week's five columns had been drawn
+     * into 60 dp, the high over the day's name, and the details' labels were cut to "WI…". Here everything
+     * stands down the middle: the place where it fits whole, the sky, the temperature, today's range and the
+     * rain in Cielo's words; the days (or the hours); then up to three details, each under its own label.
+     */
+    private fun sliver(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, weekFirst: Boolean, say: Voice) {
+        val w = s.w - 2 * p; val cx = s.w / 2; val foot = s.h - p
+        val placeP = if (w >= 82f) Sliver.line(c, place.name, s.ink(cx, p + 5f), w, listOf(13f, 12.5f, 12f, 11.5f, 11f, 10.5f), 600) else null
+        val g = if (w >= 76f) 28f else 24f
+        val tp = figure(c, s, fc.temp, cx, p + 50f, (32f + (w - 56f) * 0.14f).coerceIn(32f, 38f) * (if (s.h >= 300f) 1.15f else 1f), w - 14f, 60f)
+        val lineP = c.ink(11.5f, s.muted(cx, p + 70f), 500)
+        val span = "${Weather.deg(fc.high)} / ${Weather.deg(fc.low)}"
+        val rain = if (s.h >= 230f) say.rain?.let { whole(c, it, w, 3, listOf(11.5f, 11f, 10.5f, 10f)) } else null
+
+        // The column under the head: days or hours, then details
+        val hours = on(WeatherOptions.Item.HOURLY) && !(weekFirst && on(WeatherOptions.Item.WEEK))
+        val days = if (!hours && on(WeatherOptions.Item.WEEK)) fc.days.drop(1).take(6) else emptyList()
+        val next = if (hours) fc.hours.take(6) else emptyList()
+        val most = maxOf(days.size, next.size)
+        val stats = details(c, fc, on, false)
+        val three = w >= 76f
+        val pitch = if (three) 26f else 38f; val row = if (three) 16f else 30f
+        fun railH(n: Int, f: Float = 1f) = if (n == 0) 0f else (n - 1) * pitch * f + row
+        fun statH(n: Int, f: Float = 1f) = if (n == 0) 0f else (n - 1) * Sliver.STAT_ROW * f + Sliver.STAT
+        val withRange = on(WeatherOptions.Item.RANGE)
+        val headH = (if (placeP != null) 17f else 0f) + g + 6f + BigTemp.inkHeight(tp, fc.temp) + (if (withRange) 9f + 8f else 0f) + (rain?.let { 9f + it.height - 5f } ?: 0f)
+        val room = foot - p - headH
+        var rows = 0; var told = 0
+        val gap = 2 * SIDE
+        if (most >= 1 && room >= gap + railH(minOf(3, most))) rows = minOf(3, most)
+        fun used(r: Int, n: Int) = (if (r > 0) gap + railH(r) else 0f) + (if (n > 0) gap + statH(n) else 0f)
+        while (told < minOf(3, stats.size) && used(rows, told + 1) <= room) told++
+        while (rows in 1 until most && used(rows + 1, told) <= room) rows++
+        val dividers = (if (rows > 0) 1 else 0) + (if (told > 0) 1 else 0)
+        val (f, side) = Sliver.open({ x -> railH(rows, x) + statH(told, x) }, room, dividers, 1.45f, SIDE, 18f)
+        // What is still over opens the head itself, so nothing is left hollow at the foot
+        val over = (room - dividers * 2 * side - railH(rows, f) - statH(told, f)).coerceAtLeast(0f)
+        val slack = minOf(over / 4f, 26f)
+
+        var y = p
+        if (placeP != null) { Sliver.centred(cv, place.name, cx, y + capHeight(placeP), placeP); y += 17f + slack / 2 }
+        val big = g + slack * 0.6f
+        sky(cv, s, fc, cx, y + big / 2, big); y += big + 6f + slack / 2
+        y += BigTemp.above(tp, fc.temp)
+        BigTemp.draw(cv, fc.temp, cx - BigTemp.across(tp, fc.temp) / 2, y, tp); y += BigTemp.below(tp, fc.temp)
+        if (withRange) { y += 9f + slack / 3 + 8f; Sliver.centred(cv, span, cx, y, lineP) }
+        rain?.let { y += 9f + slack / 3; it.drawCentred(cv, cx, y, s.accent(cx, y)); y += it.height - 5f }
+
+        if (rows > 0) {
+            y += side; Sliver.rule(cv, s, p, y); y += side
+            for (i in 0 until rows) {
+                val top = y + i * pitch * f
+                val name: String; val code: Int; val day: Boolean; val t: Double
+                if (hours) { val h = next[i]; name = clock(c, h); code = h.code; day = h.day; t = h.temp } else { val d = days[i]; name = dayName(d.date); code = d.code; day = true; t = d.max }
+                val nameP = c.ink(if (three) 12f else 11.5f, s.muted(cx, top), 500); val tP = c.ink(12.5f, s.ink(cx, top), 600)
+                if (three) {
+                    val mid = top + row / 2
+                    val side0 = maxOf(0f, (w - 104f) / 2)       // on the widest sliver the three draw together
+                    cv.drawText(name, p + side0, mid + capHeight(nameP) / 2, nameP)
+                    val v = Weather.deg(t)
+                    val vx = s.w - p - side0 - tP.measureText(v)
+                    cv.drawText(v, vx, mid + capHeight(tP) / 2, tP)
+                    val ix = (p + side0 + nameP.measureText(name) + vx) / 2
+                    Glyphs.sky(cv, Weather.describe(code).second, day, ix, mid, 16f, s.ink(ix, mid), s.accent(ix, mid))
+                } else {
+                    Sliver.centred(cv, name, cx, top + capHeight(nameP), nameP)
+                    val mid = top + 22f; val v = Weather.deg(t)
+                    val whole = 16f + 6f + tP.measureText(v)
+                    Glyphs.sky(cv, Weather.describe(code).second, day, cx - whole / 2 + 8f, mid, 16f, s.ink(cx, mid), s.accent(cx, mid))
+                    cv.drawText(v, cx - whole / 2 + 22f, mid + capHeight(tP) / 2, tP)
+                }
+            }
+            y += railH(rows, f)
+        }
+        if (told > 0) {
+            y += side; Sliver.rule(cv, s, p, y); y += side
+            for (i in 0 until told) {
+                val (label, value) = stats[i]
+                val vp = c.ink(10f, 0, 600)
+                val v = listOf(value, value.substringBefore(" · "), calm(value)).let { l -> l.firstOrNull { vp.measureText(it) <= w } ?: l.last() }
+                Sliver.stat(c, cv, s, label, v, cx, y + i * Sliver.STAT_ROW * f, w)
+            }
+        }
+    }
+
+    /** An hour's name, as the phone tells the time. */
+    private fun clock(c: Context, h: Hour) = if (android.text.format.DateFormat.is24HourFormat(c)) h.label else "${if (h.hour % 12 == 0) 12 else h.hour % 12}${if (h.hour < 12) "am" else "pm"}"
 
     // ---- A short strip: three lines at most, the sky always drawn --------------------------------
 
@@ -501,7 +600,7 @@ object WeatherPainter : Painter {
         val line = say.rain?.let { whole(c, it, textW, 1, sizes) }
         if (textW >= 72f && (if (say.rain != null) line != null else wordsP.measureText(words) <= textW) && placeP.measureText(place.name) <= textW) {
             val ink = BigTemp.inkHeight(rowP, fc.temp)
-            BigTemp.draw(cv, fc.temp, p - 1f, (s.h - ink) / 2 + ink - BigTemp.below(rowP, fc.temp), rowP)
+            BigTemp.draw(cv, fc.temp, p, (s.h - ink) / 2 + ink - BigTemp.below(rowP, fc.temp), rowP)
             sky(cv, s, fc, right - g / 2, s.h / 2, g)
             val three = withRange && inner >= 48f
             val step = 18f
@@ -518,7 +617,7 @@ object WeatherPainter : Painter {
         val top = p + capHeight(placeP) + 8f
         val tp = figure(c, s, fc.temp, p + 20f, bottom - 10f, 64f, s.w * 0.42f, bottom - top)
         val tail = BigTemp.below(tp, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, bottom - tail, tp)
+        BigTemp.draw(cv, fc.temp, p, bottom - tail, tp)
         val room = right - (p + BigTemp.width(tp, fc.temp) + 10f)
         val rain = say.rain?.let { whole(c, it, room, 1, sizes + 11f) ?: whole(c, it, room, 2, sizes + 11f) }
         var base = bottom
@@ -540,7 +639,7 @@ object WeatherPainter : Painter {
         val v = maxOf(p, 12f)
         val tempP = figure(c, s, fc.temp, p + 30f, s.h / 2, minOf(s.h * 0.56f, 84f), s.w * 0.26f, (s.h - 2 * v) * 0.86f)
         val ink = BigTemp.inkHeight(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, p - 1f, (s.h - ink) / 2 + ink - BigTemp.below(tempP, fc.temp), tempP)
+        BigTemp.draw(cv, fc.temp, p, (s.h - ink) / 2 + ink - BigTemp.below(tempP, fc.temp), tempP)
         var x = p + BigTemp.width(tempP, fc.temp) + 14f
         // Place, conditions and the range, stacked beside the temperature
         val placeP = c.ink(14.5f, s.ink(x + 40f, s.h / 2 - 12f), 600)
@@ -659,8 +758,8 @@ object WeatherPainter : Painter {
                        on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float = 0f): Head {
         val left = p
         val w = right - left
-        if (w < 160f) return narrow(c, cv, s, fc, place, p, right, on, say, more)
-        if (s.w >= 320f && !split) return broad(c, cv, s, fc, place, p, null, on, say, more)
+        if (w < 165f) return narrow(c, cv, s, fc, place, p, right, on, say, more)
+        if (w >= 200f && !split) return broad(c, cv, s, fc, place, p, null, on, say, more)
         val words = Weather.describe(fc.code).first
         val g = (minOf(w, s.h) * 0.24f).coerceIn(26f, 64f)
         sky(cv, s, fc, right - g / 2, p + g / 2 - 2f, g)
@@ -687,12 +786,12 @@ object WeatherPainter : Painter {
         // The figure gives back all that the words took below the sky, so what stands beneath keeps its place
         var tempSize = if (taken > 0f) (tempMax - taken * 1.45f).coerceAtLeast(44f) else tempMax
         var tempP = c.ink(tempSize, s.ink(left + 40f, topBlock + tempSize / 2), display = true)
-        while (tempSize > 44f && (BigTemp.width(tempP, fc.temp) > w * 0.62f || capHeight(tempP) > s.h * 0.24f - taken + more)) {
+        while (tempSize > 44f && (BigTemp.width(tempP, fc.temp) > w * 0.62f || BigTemp.above(tempP, fc.temp) > s.h * 0.24f - taken + more)) {
             tempSize -= 2f; tempP = c.ink(tempSize, tempP.color, display = true)
         }
-        val base = topBlock + 12f + capHeight(tempP)
+        val base = topBlock + 12f + BigTemp.above(tempP, fc.temp)
         val tail = BigTemp.below(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, left - 2f, base, tempP)
+        BigTemp.draw(cv, fc.temp, left, base, tempP)
         val lineP = c.meta(s.muted(left + 60f, base + 14f))
         val at = base + tail + 13f + capHeight(lineP)
         // With words above it, the range shows only where it still clears the foot
@@ -718,7 +817,7 @@ object WeatherPainter : Painter {
     private fun broad(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, foot: Float?, on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float = 0f): Head {
         val left = p; val right = s.w - p; val w = right - left
         val large = s.w >= 320f
-        val g = if (large) (minOf(w, s.h) * 0.2f).coerceIn(44f, 68f) else (minOf(w, s.h) * 0.3f).coerceIn(34f, 60f)
+        val g = if (large) (minOf(w, s.h) * 0.2f).coerceIn(44f, 68f) else (minOf(w, s.h) * (if (foot != null) 0.27f else 0.2f)).coerceIn(38f, 60f)
         sky(cv, s, fc, right - g / 2, p + g / 2 - 1f, g)
         val textW = w - g - 12f
         val placeP = c.ink(if (large) 16.5f else 15f, s.ink(left + textW / 2, p + 6f), 600)
@@ -758,7 +857,7 @@ object WeatherPainter : Painter {
         val ink = BigTemp.inkHeight(tp, fc.temp)
         val tail = BigTemp.below(tp, fc.temp)
         val end = foot ?: maxOf(top + ink, under + words() - 6f)
-        BigTemp.draw(cv, fc.temp, left - 2f, end - tail, tp)
+        BigTemp.draw(cv, fc.temp, left, end - tail, tp)
         // From the foot up
         var y = end
         fun line(t: String) { cv.drawText(t, right - lineP.measureText(t), y, lineP); y -= step }
@@ -779,7 +878,7 @@ object WeatherPainter : Painter {
     private fun narrow(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, right: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice, more: Float): Head {
         val left = p; val w = right - left
         val words = Weather.describe(fc.code).first
-        val placeP = c.ink(if (w < 100f) 12.5f else 14f, s.ink(left + w / 2, p + 6f), 600)
+        val placeP = Sliver.line(c, place.name, s.ink(left + w / 2, p + 6f), w, listOf(14f, 13.5f, 13f, 12.5f, 12f), 600) ?: c.ink(12.5f, s.ink(left + w / 2, p + 6f), 600)
         val wordsP = c.meta(s.muted(left + w / 2, p + 24f), 1f, if (w < 100f) 11.5f else 12.5f)
         cv.textTop(fit(place.name, placeP, w), left, p, placeP)
         val bottom = s.h - p
@@ -801,9 +900,9 @@ object WeatherPainter : Painter {
         val spoken = if (rain != null && !instead) rain.height else 0f
         val most = minOf(w * 0.5f, maxOf(if (s.h >= 230f) 68f - spoken * 0.7f else 58f, 46f) + more * 1.45f)
         val tempP = figure(c, s, fc.temp, left + w * 0.3f, top + 20f, most, w, bottom - top - lineH)
-        val base = top + capHeight(tempP)
+        val base = top + BigTemp.above(tempP, fc.temp)
         val end = base + BigTemp.below(tempP, fc.temp)
-        BigTemp.draw(cv, fc.temp, left - 1f, base, tempP)
+        BigTemp.draw(cv, fc.temp, left, base, tempP)
         val g = minOf(34f, w - BigTemp.width(tempP, fc.temp) - 8f)
         if (g >= 18f) sky(cv, s, fc, right - g / 2, base - g * 0.40f, g)
         if (!showRange) return Head(end, false)
@@ -817,15 +916,15 @@ object WeatherPainter : Painter {
      * as the room allows, with today's range and how it feels beneath it, or beside it in a wide one.
      */
     private fun hero(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice, right: Float = s.w - p) {
-        if (right == s.w - p && s.w >= 230f && s.w >= s.h * 1.15f) { broad(c, cv, s, fc, place, p, s.h - p, on, say); return }
+        if (right == s.w - p && s.w - 2 * p >= 185f) { broad(c, cv, s, fc, place, p, s.h - p, on, say); return }
         val words = Weather.describe(fc.code).first
         val k = com.cerniera.kit.Grammar.scale(s.w, s.h)
         val w = right - p
         val g = (minOf(w, s.h) * 0.26f).coerceIn(28f, 96f)
-        val placeP = c.heading(s.ink(p + w / 3, p + 6f), k)
+        val placeP = Sliver.line(c, place.name, s.ink(p + w / 3, p + 6f), w, listOf(15f * k, 14f * k, 13f * k, 12.5f, 12f), 600) ?: c.heading(s.ink(p + w / 3, p + 6f), k)
         val wordsP = c.meta(s.muted(p + w / 3, p + 26f), k, 13f)
         // The sky beside the words where both read whole; in a narrow widget it stands beside the figure instead
-        val beside = maxOf(placeP.measureText(place.name).coerceAtMost(w * 0.6f), wordsP.measureText(words)) <= w - g - 12f
+        val beside = maxOf(placeP.measureText(place.name), wordsP.measureText(words)) <= w - g - 12f
         val textW = if (beside) w - g - 12f else w
         if (beside) sky(cv, s, fc, right - g / 2, p + g / 2 - 1f, g)
         cv.textTop(fit(place.name, placeP, textW), p, p, placeP)
@@ -847,8 +946,9 @@ object WeatherPainter : Painter {
         val bottom = s.h - p - (if (parts.isEmpty()) 0f else lineP.textSize * 1.6f + 4f * k)
         // As large as fits both the height left and the width, judged by the figures' real ink, tails included
         val tp = figure(c, s, fc.temp, p + w / 3, (top + bottom) / 2, 220f * k, if (beside) w else w - g - 10f, bottom - top)
-        BigTemp.draw(cv, fc.temp, p - 2f, bottom - BigTemp.below(tp, fc.temp), tp)
-        if (!beside) sky(cv, s, fc, right - g / 2, bottom - BigTemp.inkHeight(tp, fc.temp) / 2, g)
+        BigTemp.draw(cv, fc.temp, p, bottom - BigTemp.below(tp, fc.temp), tp)
+        // On the figure's own line, its foot a little above where the cloud's would be drawn
+        if (!beside) sky(cv, s, fc, right - g / 2, bottom - BigTemp.below(tp, fc.temp) - g * 0.40f, g)
         if (parts.isNotEmpty()) {
             var text = parts.joinToString(DOT)
             if (lineP.measureText(text) > w) text = parts.first()
@@ -1022,18 +1122,24 @@ object WeatherPainter : Painter {
         val weekMin = days.minOf { it.min }; val weekMax = days.maxOf { it.max }
         val w = right - left
         val close = w < 130f
-        val withBar = w >= 205f
-        val dayP = c.ink(if (withBar) 13.5f else if (close) 12f else 12.5f, 0, 500)
-        val lowP = c.ink(if (withBar) 13f else 12f, 0, 500).apply { textAlign = Paint.Align.RIGHT }
-        val highP = c.ink(if (withBar) 13f else 12f, 0, 600).apply { textAlign = Paint.Align.RIGHT }
-        val rainP = c.ink(if (withBar) 11f else if (close) 9.5f else 10.5f, 0, 500)
+        val withBar = w >= 165f
+        val snug = w < 230f
+        val dayP = c.ink(if (!snug) 13.5f else if (close) 12f else 12.5f, 0, 500)
+        val lowP = c.ink(if (!snug) 13f else 12f, 0, 500).apply { textAlign = Paint.Align.RIGHT }
+        val highP = c.ink(if (!snug) 13f else 12f, 0, 600).apply { textAlign = Paint.Align.RIGHT }
+        val rainP = c.ink(if (!snug) 11f else if (close) 9.5f else 10.5f, 0, 500)
         val wet = days.any { (it.rain ?: 0) >= 10 }
-        // Where each column stands
-        val icon = if (withBar) 18f else 14f
-        val gx = left + if (withBar) 48f else if (close) 33f else 39f
-        val rainX = gx + icon / 2 + if (withBar) 9f else if (close) 3.5f else 6f
-        val barL = maxOf(minOf(left + w * 0.36f, left + 148f), left + if (wet) 134f else 100f)
-        val barR = right - 38f
+        // Where each column stands: by the widest thing in it, so the row fills evenly with no hollow (24 Dec 2026)
+        val icon = if (!snug) 18f else 14f
+        val space = if (!snug) 9f else if (withBar) minOf(5f + (w - 165f) * 0.06f, 9f) else 6f
+        val dayW = days.maxOf { dayP.measureText(dayName(it.date)) }
+        val gx = left + if (withBar) dayW + space + icon / 2 else if (close) 33f else 39f
+        val rainX = gx + icon / 2 + if (withBar) space else if (close) 3.5f else 6f
+        val rainW = if (wet) days.maxOf { d -> d.rain?.takeIf { it >= 10 }?.let { rainP.measureText("$it%") } ?: 8f } else 0f
+        val lowW = days.maxOf { lowP.measureText(Weather.deg(it.min)) }; val highW = days.maxOf { highP.measureText(Weather.deg(it.max)) }
+        val near = gx + icon / 2 + (if (wet) space + rainW else 0f) + space + lowW + space
+        val barL = if (snug) near else maxOf(near, minOf(left + w * 0.36f, left + 148f))
+        val barR = right - highW - space
         for ((i, d) in days.withIndex()) {
             val mid = first + rowH * i
             dayP.color = s.ink(left + 20f, mid)
@@ -1051,7 +1157,7 @@ object WeatherPainter : Painter {
             val span = (weekMax - weekMin).coerceAtLeast(1.0)
             val a = barL + ((d.min - weekMin) / span * (barR - barL)).toFloat()
             val b = barL + ((d.max - weekMin) / span * (barR - barL)).toFloat()
-            cv.drawText(Weather.deg(d.min), barL - 9f, mid + capHeight(lowP) / 2, lowP)
+            cv.drawText(Weather.deg(d.min), barL - space, mid + capHeight(lowP) / 2, lowP)
             val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 4f; strokeCap = Paint.Cap.ROUND; color = s.faint(barL, mid) }
             cv.drawLine(barL, mid, barR, mid, track)
             track.color = s.accent(barL, mid)
@@ -1137,29 +1243,35 @@ object WeatherPainter : Painter {
  * size it read as a letter o beside the 3 (Mechack's screenshot, Ottone). And Italiana's figures are
  * old-style: a 3, 4, 5, 7 or 9 drops below the line, so the figure is placed by its real ink, not by
  * the capital H, and its tail can no longer run through the range line beneath it.
- * The ring is a fine one, close by the figure at the height of its capitals (23 Dec 2026): at a fifth of
- * the figure's height it read as a bubble beside Italiana's hairlines.
+ * The ring is a fine one, standing at the figures' own shoulder (24 Dec 2026): it had stood at the height
+ * of a capital, but Italiana's 3, 5, 7 and 9 begin lower than its capitals do, so over a 13 or a 7 it
+ * floated clear of the number. Everything here is measured from the outline of the figures drawn.
  */
 object BigTemp {
     fun number(t: Double) = "${Math.round(t)}"
-    private fun cap(p: Paint) = capHeight(p)
-    private fun ringD(p: Paint) = maxOf(cap(p) * 0.14f, 4f)
-    private fun gap(p: Paint) = cap(p) * 0.045f
-    fun width(p: Paint, t: Double) = p.measureText(number(t)) + gap(p) + ringD(p)
-    private fun ink(p: Paint, t: Double): Rect { val r = Rect(); val n = number(t); p.getTextBounds(n, 0, n.length, r); return r }
+    /** The figures' true outline. A text's bounds are whole units only, which at these sizes can be a whole dp out. */
+    private fun ink(p: Paint, t: Double): RectF {
+        val r = RectF(); val n = number(t); val path = android.graphics.Path()
+        p.getTextPath(n, 0, n.length, 0f, 0f, path); path.computeBounds(r, true)
+        return r
+    }
+    private fun ringD(p: Paint, t: Double) = (ink(p, t).height() * 0.16f).coerceIn(5f, 12f)
+    /** The number's own width, ink to ink. */
+    fun across(p: Paint, t: Double) = ink(p, t).width()
+    fun width(p: Paint, t: Double) = across(p, t) + ringD(p, t) * 1.05f
     /** How far the figures reach below the baseline (0 for lining figures). */
-    fun below(p: Paint, t: Double): Float = maxOf(0f, ink(p, t).bottom.toFloat())
-    /** The ink's full height: from the top of the tallest figure (or the ring) to the lowest tail. */
-    fun inkHeight(p: Paint, t: Double): Float = ink(p, t).let { maxOf(-it.top.toFloat(), cap(p)) + maxOf(0f, it.bottom.toFloat()) }
+    fun below(p: Paint, t: Double): Float = maxOf(0f, ink(p, t).bottom)
+    /** How far they reach above it. */
+    fun above(p: Paint, t: Double): Float = -ink(p, t).top
+    /** The ink's full height: from the top of the tallest figure to the lowest tail. */
+    fun inkHeight(p: Paint, t: Double): Float = above(p, t) + below(p, t)
     fun draw(cv: Canvas, t: Double, x: Float, base: Float, p: Paint) {
-        val n = number(t)
-        cv.drawText(n, x, base, p)
-        val d = ringD(p)
+        // The ink itself stands on the margin: a 1 carries space before it, and had stood in from the words above
+        val b = ink(p, t); val d = ringD(p, t); val at = x - b.left
+        cv.drawText(number(t), at, base, p)
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = p.color; strokeWidth = (cap(p) * 0.025f).coerceIn(1.15f, 2.3f)
+            style = Paint.Style.STROKE; color = p.color; strokeWidth = (b.height() * 0.03f).coerceIn(1.15f, 2.2f)
         }
-        val cx = x + p.measureText(n) + gap(p) + d / 2f
-        val cy = base - cap(p) + d / 2f
-        cv.drawCircle(cx, cy, d / 2f - ring.strokeWidth / 2f, ring)
+        cv.drawCircle(at + b.right + d * 0.55f, base + b.top + d * 0.55f, d / 2f - ring.strokeWidth / 2f, ring)
     }
 }

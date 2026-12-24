@@ -29,6 +29,19 @@
         android:visibility="gone" />
 
 
+    <!-- The times that move as a track plays, each a small picture of its own (24 Dec 2026) -->
+    <ImageView android:id="@+id/live0" android:layout_width="0dp" android:layout_height="0dp"
+        android:layout_gravity="top|start" android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+
+    <ImageView android:id="@+id/live1" android:layout_width="0dp" android:layout_height="0dp"
+        android:layout_gravity="top|start" android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+
+    <ImageView android:id="@+id/live2" android:layout_width="0dp" android:layout_height="0dp"
+        android:layout_gravity="top|start" android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+
+    <ImageView android:id="@+id/live3" android:layout_width="0dp" android:layout_height="0dp"
+        android:layout_gravity="top|start" android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+
     <FrameLayout android:id="@+id/hit0" android:layout_width="0dp" android:layout_height="0dp"
         android:layout_gravity="top|start" android:background="@drawable/hit" android:visibility="gone" />
 

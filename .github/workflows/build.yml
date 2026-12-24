@@ -66,6 +66,9 @@ jobs:
           name: Fold Widgets build ${{ github.run_number }}${{ github.ref != 'refs/heads/main' && format(' ({0})', github.ref_name) || '' }}
           prerelease: ${{ github.ref != 'refs/heads/main' }}
           files: FoldWidgets.apk
+          # "Latest" goes to the newest commit, not to whichever build finished last (23 Dec 2026: two merges
+          # seconds apart left 209 marked latest over 210, and Officina and the site offer what is marked)
+          make_latest: legacy
 
   # Android 16 check (22 Dec 2026): installs this build on Android 16, the Fold's Android, and opens
   # it in the four shapes; any crash fails the run. The other emulator tests stay on Android 13, which

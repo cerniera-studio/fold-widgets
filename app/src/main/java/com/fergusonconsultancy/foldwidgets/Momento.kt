@@ -1,5 +1,8 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Spec
+import com.cerniera.kit.Sliver
+import com.cerniera.kit.SizeClass
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -206,7 +209,7 @@ object Momento {
     }
 
     fun read(c: Context, id: Int, now: Long = System.currentTimeMillis()): Reading {
-        if (Sample.on && id < 0) return Reading(emptyList(), null, Kind.AGENDA, false)
+        if (Sample.on && id < 0) return Reading(emptyList(), null, Sample.face, false)
         pinned(c, id)?.let { return Reading(emptyList(), null, it, true) }
         val sig = signals(c, id, now)
         // Something playing in a followed player (Spotify, Poweramp, whatever Settings › Music follows)
@@ -591,9 +594,99 @@ object Momento {
             p.style = android.graphics.Paint.Style.FILL; p.color = s.accent(x0, y); canvas.drawCircle(x0, y, 2.6f * k, p)
         }
 
+        // ---- 5x6: the face, then the others a tap away, then the hours ahead (24 Dec 2026) ----------
+
+        /** One of the other faces, or an app's note, as a row along the foot. */
+        private class Way(val label: String, val text: String, val act: Act, val go: String, val light: Boolean = false, val short: String = text)
+
+        /**
+         * What else there is, most telling first: a late knot, then each face not showing with what it would
+         * say now, then the other apps' notes. At most [most]; music with nothing playing is the first to go.
+         */
+        private fun ways(c: Context, id: Int, r: Reading, now: Long, most: Int): List<Way> {
+            val notes = candidates(c, id, r, now)
+            val zone = java.time.ZoneId.systemDefault()
+            fun at(t: Long, p: String) = java.time.format.DateTimeFormatter.ofPattern(p, java.util.Locale.getDefault()).format(java.time.Instant.ofEpochMilli(t).atZone(zone))
+            fun swap(k: Moments) = Act.Send(TapReceiver.ACTION_NOTE + ":" + k.id)
+            fun app(n: Note) = opens(c, n.key)?.let { Way(if (n.key == NODO_NOTE) "Nodo" else "Dorso", n.text, Act.Open(intent = it), "Open") }
+            val faces = ArrayList<Pair<Way, Boolean>>()       // the row, and whether it has something to say
+            if (r.face != Kind.AGENDA && Agenda.allowed(c)) {
+                val said = notes.firstOrNull { it.key == "leaving_soon" }?.text
+                val next = Agenda.ahead(c, id).firstOrNull { !it.allDay && it.begin > now }
+                val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                val text = said ?: next?.let { at(it.begin, if (java.time.Instant.ofEpochMilli(it.begin).atZone(zone).toLocalDate() == today) "HH:mm" else "EEE HH:mm") + " · " + it.title }
+                faces += Way("Agenda", text ?: "Nothing ahead", swap(Moments.LEAVING_SOON), "Show", r.leave != null && said != null) to (text != null)
+            }
+            if (r.face != Kind.WEATHER) Weather.forecast(c)?.let { fc ->
+                val said = notes.firstOrNull { it.key == "rain_coming" }
+                val rain = said?.let { it.short ?: it.text } ?: glance(c, now)?.takeIf { it.wet }?.words
+                faces += Way("Weather", "${Weather.deg(fc.temp)} · " + (rain ?: Weather.describe(fc.code).first), swap(Moments.RAIN_COMING), "Show") to true
+            }
+            if (r.face != Kind.MUSIC && Media.allowed(c)) {
+                val np = runCatching { Media.now(c) }.getOrNull()
+                faces += Way("Music", np?.let { it.title.ifEmpty { it.app } + if (it.artist.isNotEmpty()) " · ${it.artist}" else "" } ?: "Nothing playing", swap(Moments.LISTENING), "Show", short = np?.title?.ifEmpty { np.app } ?: "Nothing playing") to (np != null)
+            }
+            val late = notes.firstOrNull { it.key == NODO_NOTE && (it.text.startsWith("Late") || it.text.contains("late knots")) }
+            val rest = notes.filter { it != late && (it.key == NODO_NOTE || it.key == DORSO_NOTE) }
+            return (listOfNotNull(late?.let(::app)) + faces.filter { it.second }.map { it.first } + rest.mapNotNull(::app) + faces.filter { !it.second }.map { it.first }).take(most)
+        }
+
+        private const val WAY = 27f
+        private const val HORIZON = 62f
+
+        private fun grand(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, spec: Spec, r: Reading, now: Long): Scene {
+            val k = minOf(s.w / 385f, s.h / 480f).coerceIn(0.95f, 1.25f)
+            val p = spec.pad
+            val ways = ways(c, id, r, now, if (s.h >= 520f) 3 else 2)
+            val rowsH = ways.size * WAY * k
+            val foot = (if (ways.isEmpty()) 0f else rowsH + 6f * k) + HORIZON * k + p * 0.6f
+            val faceH = s.h - foot
+            // The face is given exactly the height it has, so it lays itself out for that and nothing is cut
+            val above = com.cerniera.kit.Surface(s.finish, s.ground, s.w, faceH, s.radius, s.hairline)
+            canvas.save(); canvas.clipRect(0f, 0f, s.w, faceH)
+            val scene = Widgets.paintFace(c, id, r.face, canvas, above)
+            canvas.restore()
+            val hits = ArrayList<Hit>()
+            var y = faceH
+            for (way in ways) {
+                Sliver.rule(canvas, s, p, y)
+                val mid = y + WAY * k / 2
+                val lp = c.label(s.muted(p + 20f, mid), k, 9.5f)
+                canvas.drawText(way.label.uppercase(), p, mid + capHeight(lp) / 2, lp)
+                // Show, and a fine arrow: drawn, so it is the same line as everything else
+                val gp = c.ink(11.5f * k, s.accent(s.w - p - 20f, mid), 600)
+                val arrow = 11f * k; val ax = s.w - p - arrow
+                canvas.drawText(way.go, ax - 6f * k - gp.measureText(way.go), mid + capHeight(gp) / 2, gp)
+                val a = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = gp.color; strokeWidth = 1.3f * k; style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
+                canvas.drawPath(android.graphics.Path().apply { moveTo(ax, mid); lineTo(ax + arrow, mid); moveTo(ax + arrow - 3.6f * k, mid - 3.6f * k); lineTo(ax + arrow, mid); lineTo(ax + arrow - 3.6f * k, mid + 3.6f * k) }, a)
+                val x = p + 72f * k; val room = ax - 6f * k - gp.measureText(way.go) - 14f * k - x
+                val tp = c.ink(13f * k, if (way.light) s.accent(x + 40f, mid) else s.ink(x + 40f, mid), 500)
+                val t = if (tp.measureText(way.text) <= room) way.text else way.short
+                canvas.drawText(com.cerniera.kit.Grammar.words(t, tp, room) ?: fit(t, tp, room), x, mid + capHeight(tp) / 2, tp)
+                hits += Hit(android.graphics.RectF(0f, y, s.w, y + WAY * k), way.act, "${way.go} ${way.label}: ${way.text}")
+                y += WAY * k
+            }
+            // The hours ahead, larger than the notes' own strip, named and with sunset told
+            Sliver.rule(canvas, s, p, y); y += 11f * k
+            val st = strip(c, id, now)
+            val lp = c.label(s.muted(p + 40f, y), k, 9.5f)
+            canvas.textTop("NEXT 12 HOURS", p, y, lp)
+            st.sunset?.let {
+                val t = "Sunset " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
+                val sp = c.meta(s.muted(s.w - p - 30f, y), k, 11.5f); canvas.drawText(t, s.w - p - sp.measureText(t), y + capHeight(lp), sp)
+            }
+            drawStrip(c, canvas, s, st, y + 13f * k, k * 1.3f, p - 2f)
+            val bottom = if (scene.listTop < 0f) -1f else if (scene.listBottom >= 0f) scene.listBottom else faceH - 6f
+            return Scene(scene.hits.take(12 - hits.size) + hits, scene.line, scene.listTop, bottom, scene.listScale, scene.listFaceH, scene.live)
+        }
+
         override fun paint(c: Context, id: Int, canvas: android.graphics.Canvas, s: com.cerniera.kit.Surface, spec: Spec): Scene {
             val now = Sample.now()
             val r = read(c, id, now)
+            // One column wide: the face has the whole of it
+            if (spec.size == SizeClass.TALL_SLIVER) return Widgets.paintFace(c, id, r.face, canvas, s)
+            // The main screen's full widget: not in quiet hours, nor with a face pinned or notes switched off
+            if (spec.size == SizeClass.CANVAS_STACKED && s.w >= 340f && s.h >= 420f && !r.pinned && !r.quiet && notesOn(c, id)) return grand(c, id, canvas, s, spec, r, now)
             // Two notes from 190 dp tall; one, on a single line, from 150 dp (21 Nov 2026: Mechack's
             // usual Momento is about 165 dp tall); below that the face stays whole
             // The cover's narrower Momento stays lean (12 Dec 2026): the face, and one note at most
@@ -658,7 +751,7 @@ object Momento {
                     else Hit(area, Act.Send(TapReceiver.ACTION_NOTE + ":" + key), n)
             }
             // The face's own touch areas, then the notes', within the widget's twelve
-            return Scene((scene.hits.take(12 - hits.size) + hits), scene.line, scene.listTop, if (scene.listTop >= 0f) s.h - band else -1f, scene.listScale, scene.listFaceH)
+            return Scene((scene.hits.take(12 - hits.size) + hits), scene.line, scene.listTop, if (scene.listTop < 0f) -1f else if (scene.listBottom >= 0f) scene.listBottom else s.h - band, scene.listScale, scene.listFaceH, scene.live)
         }
     }
 }

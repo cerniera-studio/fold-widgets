@@ -101,6 +101,8 @@ class TapReceiver : BroadcastReceiver() {
         Widgets.momentoTap(c.applicationContext, i)
         when (i.action) {
             ACTION_PLAY -> Media.control(c, Media.Control.TOGGLE)
+            ACTION_PREVIOUS -> Media.control(c, Media.Control.PREVIOUS)
+            ACTION_NEXT -> Media.control(c, Media.Control.NEXT)
             ACTION_WEATHER -> {
                 val pending = goAsync()
                 Thread {
@@ -114,6 +116,8 @@ class TapReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_PLAY = "com.fergusonconsultancy.foldwidgets.PLAY"
+        const val ACTION_PREVIOUS = "com.fergusonconsultancy.foldwidgets.PREVIOUS"
+        const val ACTION_NEXT = "com.fergusonconsultancy.foldwidgets.NEXT"
         const val ACTION_WEATHER = "com.fergusonconsultancy.foldwidgets.WEATHER"
         /** Momento's notes: the action carries the note's moment after a colon. */
         const val ACTION_NOTE = "com.fergusonconsultancy.foldwidgets.NOTE"
