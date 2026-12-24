@@ -43,9 +43,10 @@ object SizeReport {
             val minMax = "min ${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)}×${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)}, " +
                 "max ${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)}×${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)}"
             val seat = Backdrop.seat(c, id)
+            val poses = com.cerniera.kit.Backdrop.poses(Prefs.of(c), id)
             val measured = when {
                 seat == null -> "not measured yet"
-                seat.screenW != screen.x || seat.screenH != screen.y -> "measured on the other screen"
+                seat.screenW != screen.x || seat.screenH != screen.y -> "not yet, held this way"
                 else -> "${dp(SizeF(seat.width / d, seat.height / d))} dp at ${Math.round(seat.left / d)},${Math.round(seat.top / d)}" +
                     (if (seat.exact) " (exact" + (if (seat.repW > 0) ", when told ${Math.round(seat.repW)}×${Math.round(seat.repH)})" else ")") else " (estimated)")
             }
@@ -56,6 +57,7 @@ object SizeReport {
             out += "  Options: $minMax"
             out += "  Taken as in use: ${dp(Widgets.reportedSize(c, id))}"
             out += "  Measured: $measured"
+            out += "  Glass seated: " + poses.joinToString(", ") { it.label }.ifEmpty { "in no orientation yet" }
             out += "  Picture drawn: ${dp(f.dp)} dp (${f.px}×${f.py} px)"
         }
         if (out.size == 2) out += "No Fold widgets are placed."

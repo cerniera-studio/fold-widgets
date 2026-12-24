@@ -64,7 +64,7 @@ object Places {
         val s = Backdrop.screenSize(c)
         val here = PlacesRules.decode(Prefs.of(c).getString(key(s.x, s.y), null)) ?: return
         for (k in Kind.entries) for (id in Widgets.ids(c, k)) {
-            val seat = Backdrop.seat(c, id)?.takeIf { it.screenW == s.x && it.screenH == s.y } ?: continue
+            val seat = Backdrop.seatHere(c, id) ?: continue
             if (here.any { it.pkg == c.packageName && PlacesRules.near(it.left, seat.left) && PlacesRules.near(it.top, seat.top) && PlacesRules.near(it.width, seat.width) && PlacesRules.near(it.height, seat.height) }) Widgets.render(c, id)
         }
         Look.tell(c, here.map { it.pkg }.toSet())

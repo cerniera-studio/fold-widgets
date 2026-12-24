@@ -37,8 +37,8 @@ object Matrix {
      */
     val ORIENTATIONS = listOf(
         SizeF(65f, 300f), SizeF(72f, 360f), SizeF(72f, 200f), SizeF(96f, 380f), SizeF(130f, 420f), SizeF(128f, 267f),
-        SizeF(340f, 170f), SizeF(248f, 184f), SizeF(260f, 260f), SizeF(260f, 380f), SizeF(196f, 472f), SizeF(196f, 220f),
-        SizeF(430f, 536f), SizeF(385f, 480f), SizeF(536f, 330f), SizeF(300f, 120f), SizeF(560f, 200f))
+        SizeF(340f, 170f), SizeF(256f, 190f), SizeF(248f, 184f), SizeF(260f, 260f), SizeF(260f, 380f), SizeF(196f, 472f), SizeF(196f, 220f),
+        SizeF(430f, 536f), SizeF(385f, 480f), SizeF(536f, 330f), SizeF(440f, 300f), SizeF(300f, 120f), SizeF(560f, 200f))
 
     /** Notes where every word lands, so that words over words, words past the glass and words cut short are found by the test, not by eye. */
     private class Noting(b: Bitmap) : Canvas(b) {
@@ -53,6 +53,14 @@ object Matrix {
             words += Word(text, r)
         }
         override fun drawText(text: String, x: Float, y: Float, p: Paint) { note(text, x, y, p); super.drawText(text, x, y, p) }
+        /** Words of a compact weather card in the strip where a launcher draws a stack's dots (24 Dec 2026). */
+        fun underDots(w: Int, h: Int, d: Float): List<String> {
+            val size = com.cerniera.kit.SizeClass.of(w / d, h / d)
+            if (size != com.cerniera.kit.SizeClass.SQUARE && !(size == com.cerniera.kit.SizeClass.CANVAS_SPLIT && w / d < 480f)) return emptyList()
+            // The margin and 8 dp, less a dp for bounds rounded outward and a comma's tail
+            val line = h - (com.cerniera.kit.Spec.inset(w / d, h / d) + 8f - 3f) * d
+            return words.filter { it.r.bottom > line }.map { "DOTS \"${it.text}\"" }
+        }
         /** What is wrong with the picture, [w] by [h] px drawn at [d]. */
         fun faults(w: Int, h: Int, d: Float): List<String> {
             val out = ArrayList<String>()
@@ -78,6 +86,7 @@ object Matrix {
             val bmp = try { whole(c, id, kind, s, d, Finish.OTTONE, ground) } finally { Widgets.canvasOf = { Canvas(it) } }
             save(bmp, File(dir, "way-$name-${s.width.toInt()}x${s.height.toInt()}.png"))
             noting?.faults(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
+            if (kind == Kind.WEATHER) noting?.underDots(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
         }
         fun all(set: String) {
             for (s in ORIENTATIONS) {

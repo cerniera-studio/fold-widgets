@@ -224,10 +224,11 @@ class SettingsActivity : ComponentActivity() {
         column.addView(eyebrow("Glass"))
         column.addView(card().apply {
             val seats = Kind.entries.flatMap { Widgets.ids(this@SettingsActivity, it).toList() }
-            val seated = seats.count { Backdrop.seat(this@SettingsActivity, it) != null }
+            val seated = seats.count { Backdrop.seatHere(this@SettingsActivity, it) != null }
+            val any = seats.any { Backdrop.seat(this@SettingsActivity, it) != null }
             addView(row("Seating", if (seats.isEmpty()) "Add a widget to your home screen first"
-                else "$seated of ${seats.size} widgets know where they sit. Tap any part of a widget once and its glass lines up with the wallpaper behind it.",
-                if (seated > 0) button("Reset", primary = false) {
+                else "$seated of ${seats.size} widgets know where they sit on this screen, held this way. Each screen is learned upright and turned: tap any part of a widget once in each and its glass lines up with the wallpaper behind it.",
+                if (any) button("Reset", primary = false) {
                     seats.forEach { com.cerniera.kit.Backdrop.forget(Prefs.of(this@SettingsActivity), it) }
                     build(); Widgets.later { Widgets.renderAll(this@SettingsActivity) }
                 } else null))
