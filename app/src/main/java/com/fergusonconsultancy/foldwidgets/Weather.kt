@@ -700,7 +700,7 @@ object WeatherPainter : Painter {
         SizeClass.CANVAS_SPLIT -> if (s.w < 480f) STACK_DOTS else 0f
         else -> 0f
     }
-    private const val STACK_DOTS = 8f + 3f   // clear beneath the letters' tails too
+    private const val STACK_DOTS = 8f + 4f   // clear beneath the letters' tails too
 
     /**
      * 5x2, a medium tile twice as wide as it is tall (23 Dec 2026): laid out as a strip it kept a strip's
