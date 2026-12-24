@@ -46,6 +46,9 @@ print("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"
 PY
   adb push cielo-prefs.xml /data/local/tmp/cielo-prefs.xml >/dev/null
   adb shell "run-as $CIELO mkdir -p shared_prefs; cat /data/local/tmp/cielo-prefs.xml | run-as $CIELO sh -c 'cat > shared_prefs/cielo.xml'"
+  # Closed again now the day is in place (24 Dec 2026): a widget can wake Cielo while it is being written, and Cielo
+  # then goes on saying the day before's rain from memory. Two runs failed on it and passed when run again
+  adb shell am force-stop $CIELO; adb shell am force-stop $PKG
   # What the widgets say
   # Again if Cielo didn't answer in time on a slow emulator: the widgets then hold the day before's words
   for try in 1 2 3; do
