@@ -412,13 +412,14 @@ object AgendaPainter : Painter {
         var y = plan.listTop; var end = y; var whole = true
         for (r in list) {
             y += st.height(r.event, r.first, r.event?.let { setTitle(c, st, it, s.w).count } ?: 1)
-            if (y > foot) { whole = false; break }
+            // One more entry within 10 dp of fitting is let in, the four gaps closing a little for it
+            if (y > foot + (if (r.event != null) 10f else 0f)) { whole = false; break }
             if (r.event != null) end = y
         }
-        if (whole || end <= plan.listTop) return diaryAt(c, id, canvas, s, spec, hits, 0f)
+        if (whole && y <= foot || end <= plan.listTop) return diaryAt(c, id, canvas, s, spec, hits, 0f)
         val spare = foot - end
         // A few dp beneath the last entry, for the edge that says there is more to scroll to
-        val slack = minOf(6f, spare)
+        val slack = spare.coerceIn(0f, 2f)
         val extra = (spare - slack) / 4
         val scene = diaryAt(c, id, canvas, s, spec, hits, extra)
         return Scene(scene.hits, listTop = scene.listTop, listBottom = scene.listTop + (end - plan.listTop) + slack)
