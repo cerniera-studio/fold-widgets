@@ -221,7 +221,7 @@ object AgendaPainter : Painter {
             // Whole, in as many lines as it needs. Beside the date where the date has a column to itself, as the
             // days will be: it had been set under the figure, over the day and the month (24 Dec 2026)
             val beside = wide && !bare
-            val nx = if (beside) s.w * 0.34f + 8f else p; val ny = if (beside) p + 6f else headBottom + 22f
+            val nx = if (beside) s.w * 0.34f + 8f else p; val ny = if (beside) p + 6f else headBottom + (if (s.h < 100f) 10f else 22f)
             val (noteP, said) = if (beside) c.statement(s.ink(nx + 40f, ny)).let { it to wrap(NOTE, it, s.w - nx - p, 2) }
                 else Sliver.set(c, NOTE, s.muted(s.w / 2, headBottom + 30f), s.w - 2 * p,
                     ((s.h - p - ny) / 16.9f + 0.3f).toInt().coerceIn(1, 3), listOf(13f, 12.5f, 12f, 11.5f, 11f, 10.5f, 10f), 450)
