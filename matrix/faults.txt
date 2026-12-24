@@ -1,0 +1,5 @@
+first-musiclarge 65x300: cut "the…"
+first-musiclarge 72x360: cut "the…"
+first-musiclarge 72x200: cut "the…"
+first-musiclarge 96x380: cut "widget follow…"
+first-musiclarge 86x86: cut "widget…"
