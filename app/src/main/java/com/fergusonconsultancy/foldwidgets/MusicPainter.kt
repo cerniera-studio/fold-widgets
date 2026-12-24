@@ -584,8 +584,11 @@ object MusicPainter : Painter {
         // and on the smallest square. A column has the height for a larger size too
         val size = SizeClass.of(s.w, s.h); val column = size == SizeClass.TALL_SLIVER
         val room = if (column || size == SizeClass.MICRO) s.w - 2 * Spec.inset(s.w, s.h) else s.w - 32f * k
-        val (note, said) = Sliver.set(c, "Tap to let the widget follow your player", s.muted(s.w / 2, s.h / 2 + 14f * k), room,
-            if (column) 6 else 3, if (column) listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f) else listOf(11.5f * k), 400)
+        val words = "Tap to let the widget follow your player"; val ink = s.muted(s.w / 2, s.h / 2 + 14f * k)
+        val sizes = if (column) listOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f) else listOf(11.5f * k)
+        // Few lines before large letters: at the largest size the thinnest column set one word to a line, a ladder
+        val lines = if (!column) 3 else (3..5).firstOrNull { n -> sizes.any { Grammar.fitsWhole(words, Grammar.paint(c, it, ink, 400), room, n) } } ?: 6
+        val (note, said) = Sliver.set(c, words, ink, room, lines, sizes, 400)
         note.textAlign = Paint.Align.CENTER
         // The name and the note stand in the middle together, however many lines there are
         val lead = note.textSize * 1.3f; val mid = s.h / 2 - (said.size - 1) * lead / 2
