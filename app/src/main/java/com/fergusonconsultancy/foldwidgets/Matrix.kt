@@ -53,13 +53,11 @@ object Matrix {
             words += Word(text, r)
         }
         override fun drawText(text: String, x: Float, y: Float, p: Paint) { note(text, x, y, p); super.drawText(text, x, y, p) }
-        /** Words of a compact weather card in the strip where a launcher draws a stack's dots (24 Dec 2026). */
+        /** Words in the strip where a launcher draws a stack's dots, in any widget that keeps it clear (24 Dec 2026). */
         fun underDots(w: Int, h: Int, d: Float): List<String> {
-            val size = com.cerniera.kit.SizeClass.of(w / d, h / d)
-            if (size != com.cerniera.kit.SizeClass.SQUARE && !(size == com.cerniera.kit.SizeClass.CANVAS_SPLIT && w / d < 480f)) return emptyList()
-            // The margin and 8 dp, less a dp for bounds rounded outward
-            val line = h - (com.cerniera.kit.Spec.inset(w / d, h / d) + 8f - 1f) * d
-            return words.filter { it.r.bottom > line }.map { "DOTS \"${it.text}\"" }
+            if (com.cerniera.kit.Spec.dots(w / d, h / d) <= 0f) return emptyList()
+            // 19 dp, less a dp for bounds rounded outward
+            return words.filter { it.r.bottom > h - 18f * d }.map { "DOTS \"${it.text}\"" }
         }
         /** What is wrong with the picture, [w] by [h] px drawn at [d]. */
         fun faults(w: Int, h: Int, d: Float): List<String> {
@@ -86,7 +84,7 @@ object Matrix {
             val bmp = try { whole(c, id, kind, s, d, Finish.OTTONE, ground) } finally { Widgets.canvasOf = { com.cerniera.kit.Cornice.canvas(it) } }
             save(bmp, File(dir, "way-$name-${s.width.toInt()}x${s.height.toInt()}.png"))
             noting?.faults(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
-            if (kind == Kind.WEATHER) noting?.underDots(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
+            noting?.underDots(bmp.width, bmp.height, d)?.forEach { report += "$name ${s.width.toInt()}x${s.height.toInt()}: $it" }
         }
         fun all(set: String) {
             for (s in ORIENTATIONS) {

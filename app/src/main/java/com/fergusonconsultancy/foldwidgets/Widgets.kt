@@ -557,9 +557,20 @@ object Widgets {
         val back = Bitmap.createBitmap(px, py, Bitmap.Config.ARGB_8888)
         surface.paint(Canvas(back).apply { scale(d, d) })
         val front = Bitmap.createBitmap(px, py, Bitmap.Config.ARGB_8888)
-        val scene = paintFace(c, id, kind, canvasOf(front).apply { scale(d, d) }, surface)
+        // Laid out above the strip where a launcher draws a stack's dots; the finish fills the whole widget (24 Dec 2026)
+        val room = Spec.above(surface)
+        val scene = paintFace(c, id, kind, canvasOf(front).apply { scale(d, d) }, room).let { if (room === surface) it else it.over(room.h, size.height) }
         return Layers(back, front, scene, d)
     }
+
+    /**
+     * A scene laid out in the [laid] dp above the dots, on a widget [full] dp tall: a touch area that reached
+     * the foot still reaches the widget's edge (the full-size one must, since it measures the widget), and a
+     * list that ran to the foot stops above the dots.
+     */
+    private fun Scene.over(laid: Float, full: Float) = Scene(
+        hits.map { if (it.rect.bottom >= laid - 0.5f) Hit(RectF(it.rect.left, it.rect.top, it.rect.right, full), it.act, it.label) else it },
+        line, listTop, if (listTop >= 0f && listBottom < 0f) laid else listBottom, listScale, listFaceH, live)
 
     /** Rows [top] to [bottom] (dp) of [b], drawn at density [d], as a picture shown 1:1 at its dp size. */
     private fun band(b: Bitmap, d: Float, top: Float, bottom: Float): Bitmap? {

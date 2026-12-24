@@ -691,18 +691,6 @@ object WeatherPainter : Painter {
     }
 
     /**
-     * Where the weather's last line rests: the margin, and on a compact card 8 dp more (24 Dec 2026). Smart
-     * Launcher draws a stack's dots over the widget's bottom edge, where they sat on the wind and the humidity.
-     * A widget is never told it is in a stack, so every card of these shapes keeps the strip clear.
-     */
-    private fun foot(s: Surface, p: Float) = s.h - p - when (SizeClass.of(s.w, s.h)) {
-        SizeClass.SQUARE -> STACK_DOTS
-        SizeClass.CANVAS_SPLIT -> if (s.w < 480f) STACK_DOTS else 0f
-        else -> 0f
-    }
-    private const val STACK_DOTS = 8f + 4f   // clear beneath the letters' tails too
-
-    /**
      * 5x2, a medium tile twice as wide as it is tall (23 Dec 2026): laid out as a strip it kept a strip's
      * small figure in the middle of an empty card. The minimum fills the left; the right has the week for
      * Weather · Forecast, or the hours over two details for Weather · Today.
@@ -710,11 +698,11 @@ object WeatherPainter : Painter {
     private fun pair(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, weekFirst: Boolean, say: Voice) {
         val mid = s.w * SPLIT
         val week = on(WeatherOptions.Item.WEEK) && (weekFirst || !on(WeatherOptions.Item.HOURLY))
-        fun beside(cv: Canvas) = modules(c, cv, s, fc, mid + 24f, s.w - p, p, foot(s, p), on, details(c, fc, on, false), divideFirst = false,
+        fun beside(cv: Canvas) = modules(c, cv, s, fc, mid + 24f, s.w - p, p, s.h - p, on, details(c, fc, on, false), divideFirst = false,
             allowed = if (week) setOf(Module.WEEK) else setOf(Module.HOURS, Module.DETAILS), rowLeast = 24f)
         if (beside(nowhere()).score == 0) { hero(c, cv, s, fc, place, p, on, say); return }
         hero(c, cv, s, fc, place, p, on, say.without(), mid)
-        cv.drawLine(mid + 12f, p, mid + 12f, foot(s, p), rule(s, mid + 12f, s.h / 2))
+        cv.drawLine(mid + 12f, p, mid + 12f, s.h - p, rule(s, mid + 12f, s.h / 2))
         beside(cv)
     }
 
@@ -731,7 +719,7 @@ object WeatherPainter : Painter {
         val split = spec.size == SizeClass.CANVAS_SPLIT
         val p = spec.pad
         val headRight = if (split) s.w * (if (s.w < 480f) SPLIT else 0.42f) else s.w - p
-        val foot = foot(s, p)
+        val foot = s.h - p
         // Beneath the minimum: in a split widget its details alone, the hours and the week standing beside it
         fun beneath(cv: Canvas, h: Head) = modules(c, cv, s, fc, p, headRight, h.bottom, foot, on, details(c, fc, on, h.feels), divideFirst = true,
             allowed = if (split) setOf(Module.DETAILS) else Module.entries.toSet())
@@ -807,7 +795,7 @@ object WeatherPainter : Painter {
         val lineP = c.meta(s.muted(left + 60f, base + 14f))
         val at = base + tail + 13f + capHeight(lineP)
         // With words above it, the range shows only where it still clears the foot
-        val clear = at <= foot(s, p)
+        val clear = at <= s.h - p
         val parts = ArrayList<String>()
         if (clear && on(WeatherOptions.Item.RANGE)) parts += range(fc)
         val said = clear && on(WeatherOptions.Item.FEELS) && fc.feels != null && lineP.measureText((parts + feels(fc)).joinToString(DOT)) <= w
@@ -893,7 +881,7 @@ object WeatherPainter : Painter {
         val placeP = Sliver.line(c, place.name, s.ink(left + w / 2, p + 6f), w, listOf(14f, 13.5f, 13f, 12.5f, 12f), 600) ?: c.ink(12.5f, s.ink(left + w / 2, p + 6f), 600)
         val wordsP = c.meta(s.muted(left + w / 2, p + 24f), 1f, if (w < 100f) 11.5f else 12.5f)
         cv.textTop(fit(place.name, placeP, w), left, p, placeP)
-        val bottom = foot(s, p)
+        val bottom = s.h - p
         var y = p + placeP.textSize * 1.4f
         // Cielo's words under the conditions; where the figure would be left no room, in their place
         val sizes = if (w < 100f) listOf(11.5f, 11f) else listOf(12.5f, 12f, 11.5f)
@@ -928,7 +916,7 @@ object WeatherPainter : Painter {
      * as the room allows, with today's range and how it feels beneath it, or beside it in a wide one.
      */
     private fun hero(c: Context, cv: Canvas, s: Surface, fc: Forecast, place: Place, p: Float, on: (WeatherOptions.Item) -> Boolean, say: Voice, right: Float = s.w - p) {
-        if (right == s.w - p && s.w - 2 * p >= 185f) { broad(c, cv, s, fc, place, p, foot(s, p), on, say); return }
+        if (right == s.w - p && s.w - 2 * p >= 185f) { broad(c, cv, s, fc, place, p, s.h - p, on, say); return }
         val words = Weather.describe(fc.code).first
         val k = com.cerniera.kit.Grammar.scale(s.w, s.h)
         val w = right - p
@@ -952,10 +940,10 @@ object WeatherPainter : Painter {
         val parts = ArrayList<String>()
         if (on(WeatherOptions.Item.RANGE)) parts += range(fc)
         if (on(WeatherOptions.Item.FEELS) && fc.feels != null) parts += feels(fc)
-        val lineP = c.meta(s.muted(p + w / 2, foot(s, p) - 6f), k)
+        val lineP = c.meta(s.muted(p + w / 2, s.h - p - 6f), k)
         // Too little left for the figure: the range gives way to the words, not the temperature
-        if (rain != null && foot(s, p) - lineP.textSize * 1.6f - top < 46f * k) parts.clear()
-        val bottom = foot(s, p) - (if (parts.isEmpty()) 0f else lineP.textSize * 1.6f + 4f * k)
+        if (rain != null && s.h - p - lineP.textSize * 1.6f - top < 46f * k) parts.clear()
+        val bottom = s.h - p - (if (parts.isEmpty()) 0f else lineP.textSize * 1.6f + 4f * k)
         // As large as fits both the height left and the width, judged by the figures' real ink, tails included
         val tp = figure(c, s, fc.temp, p + w / 3, (top + bottom) / 2, 220f * k, if (beside) w else w - g - 10f, bottom - top)
         BigTemp.draw(cv, fc.temp, p, bottom - BigTemp.below(tp, fc.temp), tp)
@@ -964,7 +952,7 @@ object WeatherPainter : Painter {
         if (parts.isNotEmpty()) {
             var text = parts.joinToString(DOT)
             if (lineP.measureText(text) > w) text = parts.first()
-            cv.drawText(fit(text, lineP, w), p, foot(s, p), lineP)
+            cv.drawText(fit(text, lineP, w), p, s.h - p, lineP)
         }
     }
 
