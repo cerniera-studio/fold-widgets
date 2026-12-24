@@ -12,7 +12,7 @@ fail() { echo "::error::Play gate: $*"; bad=1; }
 "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
 target=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" badging.txt)
 [ "${target:-0}" -ge 36 ] || fail "targets API ${target:-unknown}; Play needs 36"
-for p in MANAGE_EXTERNAL_STORAGE QUERY_ALL_PACKAGES BIND_ACCESSIBILITY_SERVICE; do
+for p in MANAGE_EXTERNAL_STORAGE QUERY_ALL_PACKAGES BIND_ACCESSIBILITY_SERVICE CorniceProvider; do
   if grep -q "$p" manifest.txt; then fail "$p is in the manifest"; fi
 done
 if grep -q "accessibilityservice" manifest.txt; then fail "an accessibility service is in the manifest"; fi
