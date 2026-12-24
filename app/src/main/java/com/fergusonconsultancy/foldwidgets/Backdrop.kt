@@ -17,6 +17,9 @@ import com.cerniera.kit.Backdrop as KitBackdrop
 object Backdrop {
     fun seat(c: Context, id: Int): KitBackdrop.Seat? = KitBackdrop.seat(c, Prefs.of(c), id)
 
+    /** The seat measured on this screen, this way up: the only one a widget is drawn from (24 Dec 2026). */
+    fun seatHere(c: Context, id: Int): KitBackdrop.Seat? = KitBackdrop.seatHere(c, Prefs.of(c), id)
+
     fun record(c: Context, intent: Intent, id: Int, hit: RectF?, sizeDp: SizeF?, root: Boolean, reported: SizeF): Boolean =
         KitBackdrop.record(c, Prefs.of(c), intent, id, hit, sizeDp, root, reported)
 

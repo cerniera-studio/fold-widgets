@@ -224,10 +224,9 @@ object Widgets {
      */
     fun frameOf(c: Context, id: Int): Frame {
         val d = Backdrop.density(c)
-        val seat = Backdrop.seat(c, id)
-        val screen = Backdrop.screenSize(c)
+        val seat = Backdrop.seatHere(c, id)
         val r = reportedSize(c, id)
-        if (seat != null && seat.exact && seat.screenW == screen.x && seat.screenH == screen.y && seat.repW > 0f && seat.repH > 0f) {
+        if (seat != null && seat.exact && seat.repW > 0f && seat.repH > 0f) {
             // Measured at this very size: draw to the measured pixels
             if (Math.abs(seat.repW - r.width) < 1.5f && Math.abs(seat.repH - r.height) < 1.5f)
                 return Frame(Math.round(seat.width), Math.round(seat.height), d)
@@ -251,10 +250,9 @@ object Widgets {
      * picked.
      */
     fun measuredSize(c: Context, id: Int): SizeF? {
-        val seat = Backdrop.seat(c, id) ?: return null
-        val screen = Backdrop.screenSize(c)
+        val seat = Backdrop.seatHere(c, id) ?: return null
         val r = reportedSize(c, id)
-        if (!seat.exact || seat.screenW != screen.x || seat.screenH != screen.y || seat.repW <= 0f || seat.repH <= 0f) return null
+        if (!seat.exact || seat.repW <= 0f || seat.repH <= 0f) return null
         if (Math.abs(seat.repW - r.width) >= 1.5f || Math.abs(seat.repH - r.height) >= 1.5f) return null
         val d = Backdrop.density(c)
         return SizeF(seat.width / d, seat.height / d)
@@ -363,7 +361,10 @@ object Widgets {
                 val want = inter.width * d * up * inter.height * d * up * 4
                 val k = if (want > spare) Math.sqrt(spare / want.toDouble()).toFloat() else 1f
                 val frame = Frame(Math.round(inter.width * d * up * k), Math.round(inter.height * d * up * k), d * up * k)
-                val (rv, l) = views(c, id, kind, frame, Backdrop.ground(c, id), inter, false)
+                // It may be shown either way up. With no listener to redraw it on turning, it wears the
+                // unseated tint, never one orientation's piece of wallpaper in the other (24 Dec 2026)
+                val ground = if (MediaListener.instance != null) Backdrop.ground(c, id) else Backdrop.flatGround(c)
+                val (rv, l) = views(c, id, kind, frame, ground, inter, false)
                 if (l) onListed()
                 map[inter] = rv
             }
