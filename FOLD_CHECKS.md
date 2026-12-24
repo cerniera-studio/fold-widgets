@@ -16,7 +16,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] A tap on each widget still opens what it did: the calendar, the player, Cielo, and Nodo or Dorso from Momento's notes
 - [ ] Turn the phone on its side: each widget's glass matches the wallpaper behind it there, and again when turned back (a plain tint for a moment as it turns is right) <!-- giro: cover -->
-- [ ] The weather in a widget stack: the stack's dots sit clear below the wind and humidity <!-- giro: cover -->
+- [ ] Every widget in a stack, on both screens: the stack's dots sit clear below the last line <!-- giro: cover -->
 - [ ] Choosing an image under Glass in settings changes the glass, and it's still there after the phone restarts
 - [ ] Settings scroll beneath the status and navigation bars, with nothing hidden behind them
 
