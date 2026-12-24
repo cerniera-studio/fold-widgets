@@ -57,8 +57,8 @@ object Matrix {
         fun underDots(w: Int, h: Int, d: Float): List<String> {
             val size = com.cerniera.kit.SizeClass.of(w / d, h / d)
             if (size != com.cerniera.kit.SizeClass.SQUARE && !(size == com.cerniera.kit.SizeClass.CANVAS_SPLIT && w / d < 480f)) return emptyList()
-            // The margin and 8 dp, less a dp for bounds rounded outward and a comma's tail
-            val line = h - (com.cerniera.kit.Spec.inset(w / d, h / d) + 8f - 3f) * d
+            // The margin and 8 dp, less a dp for bounds rounded outward
+            val line = h - (com.cerniera.kit.Spec.inset(w / d, h / d) + 8f - 1f) * d
             return words.filter { it.r.bottom > line }.map { "DOTS \"${it.text}\"" }
         }
         /** What is wrong with the picture, [w] by [h] px drawn at [d]. */

@@ -700,7 +700,7 @@ object WeatherPainter : Painter {
         SizeClass.CANVAS_SPLIT -> if (s.w < 480f) STACK_DOTS else 0f
         else -> 0f
     }
-    private const val STACK_DOTS = 8f
+    private const val STACK_DOTS = 8f + 3f   // clear beneath the letters' tails too
 
     /**
      * 5x2, a medium tile twice as wide as it is tall (23 Dec 2026): laid out as a strip it kept a strip's
@@ -711,7 +711,7 @@ object WeatherPainter : Painter {
         val mid = s.w * SPLIT
         val week = on(WeatherOptions.Item.WEEK) && (weekFirst || !on(WeatherOptions.Item.HOURLY))
         fun beside(cv: Canvas) = modules(c, cv, s, fc, mid + 24f, s.w - p, p, foot(s, p), on, details(c, fc, on, false), divideFirst = false,
-            allowed = if (week) setOf(Module.WEEK) else setOf(Module.HOURS, Module.DETAILS))
+            allowed = if (week) setOf(Module.WEEK) else setOf(Module.HOURS, Module.DETAILS), rowLeast = 24f)
         if (beside(nowhere()).score == 0) { hero(c, cv, s, fc, place, p, on, say); return }
         hero(c, cv, s, fc, place, p, on, say.without(), mid)
         cv.drawLine(mid + 12f, p, mid + 12f, foot(s, p), rule(s, mid + 12f, s.h / 2))
@@ -989,7 +989,7 @@ object WeatherPainter : Painter {
      * nothing is crowded at the top with a gap at the foot.
      */
     private fun modules(c: Context, cv: Canvas, s: Surface, fc: Forecast, left: Float, right: Float, top0: Float, bottom: Float,
-                        on: (WeatherOptions.Item) -> Boolean, tiles: List<Pair<String, String>>, divideFirst: Boolean, allowed: Set<Module> = Module.entries.toSet()): Held {
+                        on: (WeatherOptions.Item) -> Boolean, tiles: List<Pair<String, String>>, divideFirst: Boolean, allowed: Set<Module> = Module.entries.toSet(), rowLeast: Float = WEEK_ROW): Held {
         val w = right - left
         // At least three hours, closer together in a narrow column
         val n = (w / 46f).toInt().let { if (it >= 3) it else if (w >= 3 * 34f) 3 else 0 }.coerceAtMost(minOf(8, fc.hours.size))
@@ -1010,7 +1010,7 @@ object WeatherPainter : Painter {
                 Module.WEEK -> if (on(WeatherOptions.Item.WEEK) && fc.days.size > 1) {
                     // Leave a row of details if they are wanted and there is plenty of room
                     val reserve = if (tiles.isNotEmpty() && free > weekH(7) + 2 * SIDE + Tiles.TILE) Tiles.TILE + 2 * SIDE else 0f
-                    val rows = minOf(fc.days.size - 1, 7, ((free - reserve - WEEK_INK) / WEEK_ROW).toInt() + 1)
+                    val rows = minOf(fc.days.size - 1, 7, ((free - reserve - WEEK_INK) / rowLeast).toInt() + 1)
                     if (rows >= 3) { weekRows = rows; room = free - weekH(rows); count++ }
                 }
                 Module.DETAILS -> Tiles.fit(tiles.size, w, free)?.let { grid = it; room = free - Tiles.height(it); count++ }
@@ -1022,8 +1022,10 @@ object WeatherPainter : Painter {
         fun height(f: Float) = hourH * minOf(f, 1.25f) + (if (weekRows > 0) weekH(weekRows, f) else 0f) + (grid?.let { Tiles.height(it, f) } ?: 0f)
         val space = bottom - top0 - dividers * 2 * SIDE
         var f = 1.5f
-        while (f > 1f && height(f) > space) f -= 0.01f
-        f = maxOf(f, 1f)
+        // A week standing alone beside the minimum closes its rows a little rather than lose a day (24 Dec 2026)
+        val least = if (hourH == 0f && grid == null) rowLeast / WEEK_ROW else 1f
+        while (f > least && height(f) > space) f -= 0.01f
+        f = maxOf(f, least)
         val spare = (space - height(f)).coerceAtLeast(0f)
         val side = SIDE + (if (dividers == 0) 0f else (spare / (2 * dividers)).coerceAtMost(16f))
         var y = top0
