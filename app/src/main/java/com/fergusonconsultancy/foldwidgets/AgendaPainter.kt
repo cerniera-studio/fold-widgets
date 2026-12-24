@@ -27,7 +27,7 @@ class Occurrence(val eventId: Long, val title: String, val begin: Long, val end:
 object Agenda {
     const val DAYS = 14
 
-    fun allowed(c: Context) = Sample.on || c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+    fun allowed(c: Context) = if (Sample.on) !Sample.locked else c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     /** A day as a number that sorts, yyyymmdd. */
     fun dayKey(cal: Calendar) = cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
@@ -171,6 +171,8 @@ object AgendaOptions {
  * 130 dp the month's name, the day headings and the count of the rest fall away.
  */
 object AgendaPainter : Painter {
+    /** Before the calendar has been allowed. */
+    private const val NOTE = "Tap to show your calendar"
 
     override fun paint(c: Context, id: Int, canvas: Canvas, s: Surface, spec: Spec): Scene {
         val now = System.currentTimeMillis()
@@ -216,8 +218,14 @@ object AgendaPainter : Painter {
         val headBottom = p + if (bare || wide) capNum else monthAt
 
         if (!Agenda.allowed(c)) {
-            val noteP = c.ink(13f, s.muted(s.w / 2, headBottom + 30f), 450)
-            canvas.textTop(fit("Tap to show your calendar", noteP, s.w - 2 * p), p, headBottom + 22f, noteP)
+            // Whole, in as many lines as it needs. Beside the date where the date has a column to itself, as the
+            // days will be: it had been set under the figure, over the day and the month (24 Dec 2026)
+            val beside = wide && !bare
+            val nx = if (beside) s.w * 0.34f + 8f else p; val ny = if (beside) p + 6f else headBottom + 22f
+            val (noteP, said) = if (beside) c.statement(s.ink(nx + 40f, ny)).let { it to wrap(NOTE, it, s.w - nx - p, 2) }
+                else Sliver.set(c, NOTE, s.muted(s.w / 2, headBottom + 30f), s.w - 2 * p,
+                    ((s.h - p - ny) / 16.9f + 0.3f).toInt().coerceIn(1, 3), listOf(13f, 12.5f, 12f, 11.5f, 11f, 10.5f, 10f), 450)
+            said.forEachIndexed { i, l -> canvas.textTop(l, nx, ny + i * noteP.textSize * 1.3f, noteP) }
             hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
             return Scene(hits)
         }
@@ -339,7 +347,7 @@ object AgendaPainter : Painter {
             l.forEachIndexed { i, t -> Sliver.centred(canvas, t, cx, y + i * tp.textSize * 1.3f + capHeight(tp), tp) }
         }
         if (!Agenda.allowed(c)) {
-            say("Tap to show your calendar")
+            say(NOTE)
             hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
             return Scene(hits)
         }
@@ -478,7 +486,7 @@ object AgendaPainter : Painter {
         var y = p + headH + 15f + extra
         Sliver.rule(canvas, s, p, y); y += 15f + extra
         if (!Agenda.allowed(c)) {
-            canvas.textTop("Tap to show your calendar", p, y, c.statement(s.ink(p + 80f, y)))
+            canvas.textTop(NOTE, p, y, c.statement(s.ink(p + 80f, y)))
             hits[0] = Hit(RectF(0f, 0f, s.w, s.h), Act.Open(intent = Intent(c, SettingsActivity::class.java)), "Allow calendar access")
             return Scene(hits)
         }
