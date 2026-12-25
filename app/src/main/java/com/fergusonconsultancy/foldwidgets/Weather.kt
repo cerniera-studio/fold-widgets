@@ -163,7 +163,14 @@ object Weather {
 
     /** Samsung Weather's package (verified against its APK listings). */
     const val SAMSUNG_WEATHER = "com.sec.android.daemonapp"
-    const val CIELO = "com.fergusonconsultancy.cielo"
+    /**
+     * Cielo's two names: com.fergusonconsultancy.cielo from Officina, com.cerniera.cielo from Google
+     * Play (Mechack's choice, 25 Dec 2026: the Play version alone takes the new name).
+     */
+    val CIELO_NAMES = listOf("com.fergusonconsultancy.cielo", "com.cerniera.cielo")
+
+    /** The Cielo on this phone, under whichever name, or null. */
+    fun cielo(c: Context): String? = CIELO_NAMES.firstOrNull { installed(c, it) }
     /** Not an app: the weather in Google search. */
     const val GOOGLE = "google"
 
