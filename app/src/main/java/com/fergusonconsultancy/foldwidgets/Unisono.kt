@@ -24,7 +24,7 @@ object Unisono {
     private const val MAX_AGE = 30 * 60_000L
 
     /** Cielo is on the phone and has answered at least once, so its place is the widget's. */
-    fun on(c: Context): Boolean = Weather.installed(c, Weather.CIELO) && Prefs.of(c).contains("cielo_place_name")
+    fun on(c: Context): Boolean = (Weather.cielo(c) != null) && Prefs.of(c).contains("cielo_place_name")
 
     fun place(c: Context): Place? {
         val p = Prefs.of(c)
@@ -41,7 +41,7 @@ object Unisono {
      * the widget then fetches for itself as before.
      */
     fun sync(c: Context, fresh: Boolean): Boolean {
-        if (!Weather.installed(c, Weather.CIELO)) return false
+        if (!(Weather.cielo(c) != null)) return false
         val cr = c.contentResolver
         if (fresh) runCatching { cr.call(URI, "refresh", MAX_AGE.toString(), null) }
         val row = runCatching {

@@ -142,7 +142,7 @@ class SettingsActivity : ComponentActivity() {
         Widgets.later { Widgets.renderAll(this) }
         RefreshJob.schedule(this)
         // Unisono: bring Cielo's place across (the first time, or after it changed in Cielo)
-        if (Weather.installed(this, Weather.CIELO)) {
+        if (Weather.cielo(this) != null) {
             val before = Unisono.place(this)?.let { "${it.name}|${it.lat}|${it.lon}" }
             Widgets.later {
                 if (Unisono.sync(this, fresh = true)) {
@@ -329,7 +329,7 @@ class SettingsActivity : ComponentActivity() {
                 val where = if (cielo?.detail == "Your location") "Your location in Cielo" else "Cielo's first place"
                 addView(row(cielo?.name ?: "Cielo", "$where · the same forecast Cielo shows",
                     button("Open Cielo", primary = false) {
-                        packageManager.getLaunchIntentForPackage(Weather.CIELO)?.let { startActivity(it) }
+                        Weather.cielo(this@SettingsActivity)?.let { packageManager.getLaunchIntentForPackage(it) }?.let { startActivity(it) }
                     }))
                 addView(label("To change it, set Your location or reorder your places in Cielo. The widget and Momento follow.",
                     13f, Palette.MUTED).apply { setPadding(0, px(2), 0, px(10)) })
@@ -367,7 +367,7 @@ class SettingsActivity : ComponentActivity() {
             val choice = Weather.opener(me)
             addView(row("A tap opens", Weather.openerName(me), null))
             val fixed = listOfNotNull(
-                (Weather.CIELO to "Cielo").takeIf { Weather.installed(me, Weather.CIELO) },
+                Weather.cielo(me)?.let { it to "Cielo" },
                 (Weather.SAMSUNG_WEATHER to "Samsung").takeIf { Weather.installed(me, Weather.SAMSUNG_WEATHER) },
                 Weather.GOOGLE to "Google",
             )
