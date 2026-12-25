@@ -1,5 +1,7 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.WeatherItem
+import com.cerniera.kit.text.*
 import com.cerniera.kit.Finish
 import com.cerniera.kit.SettingsOrder
 import com.cerniera.kit.Tier
@@ -661,7 +663,7 @@ class ConfigureActivity : ComponentActivity() {
             column.addView(label("Always: the place, the temperature and the conditions. With rain in sight, Cielo's own words for it: \"Rain from\" at 70% or more, \"Rain likely from\" at 50%, \"A chance of showers around\" at 30%, and on a large widget the dry gap between showers. Then, as the widget's size allows, whichever of these you choose, in this order.",
                 13f, Palette.MUTED).apply { setPadding(px(4), 0, px(4), px(10)) })
             column.addView(card().apply {
-                WeatherOptions.Item.entries.forEach { item ->
+                WeatherItem.entries.forEach { item ->
                     val on = WeatherOptions.on(this@ConfigureActivity, id, item)
                     addView(row(item.label, item.note, toggle(on, item.label) { v ->
                         WeatherOptions.set(this@ConfigureActivity, id, item, v)

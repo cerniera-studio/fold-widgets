@@ -1,5 +1,6 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Coro
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context

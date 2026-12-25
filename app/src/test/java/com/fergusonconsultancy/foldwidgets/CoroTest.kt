@@ -1,5 +1,6 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Coro
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

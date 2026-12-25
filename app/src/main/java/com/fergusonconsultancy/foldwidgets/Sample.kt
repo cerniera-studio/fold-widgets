@@ -1,5 +1,9 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.Forecast
+import com.cerniera.kit.Hour
+import com.cerniera.kit.Day
+import com.cerniera.kit.Coro
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
