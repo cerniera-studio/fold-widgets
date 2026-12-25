@@ -1,5 +1,6 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.text.*
 import com.cerniera.kit.Finish
 import com.cerniera.kit.Ground
 import com.cerniera.kit.Surface

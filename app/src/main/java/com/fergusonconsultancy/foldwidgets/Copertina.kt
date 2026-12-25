@@ -1,5 +1,6 @@
 package com.fergusonconsultancy.foldwidgets
 
+import com.cerniera.kit.text.*
 import android.app.Activity
 import android.content.ContentProvider
 import android.content.ContentValues
