@@ -15,10 +15,10 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Readying for Google Play
 
 - [x] A tap on each widget still opens what it did: the calendar, the player, Cielo, and Nodo or Dorso from Momento's notes
-- [ ] Turn the phone on its side: each widget's glass matches the wallpaper behind it there, and again when turned back (a plain tint for a moment as it turns is right) <!-- giro: cover -->
-- [ ] Every widget in a stack, on both screens: the stack's dots sit clear below the last line <!-- giro: cover -->
-- [ ] Choosing an image under Glass in settings changes the glass, and it's still there after the phone restarts
-- [ ] Settings scroll beneath the status and navigation bars, with nothing hidden behind them
+- [x] Turn the phone on its side: each widget's glass matches the wallpaper behind it there, and again when turned back (a plain tint for a moment as it turns is right) <!-- giro: cover -->
+- [x] Every widget in a stack, on both screens: the stack's dots sit clear below the last line <!-- giro: cover -->
+- [x] Choosing an image under Glass in settings changes the glass, and it's still there after the phone restarts
+- [x] Settings scroll beneath the status and navigation bars, with nothing hidden behind them
 
 ## Momento
 
@@ -48,9 +48,9 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Widget sizes
 
-- [ ] Cover turned on its side, one-column widgets: music, agenda, weather, month and Momento each read down one column, with nothing overlapping or cut <!-- giro: cover -->
-- [ ] The degree sign sits just off the last figure of the temperature, at every size
-- [ ] A long strip on the cover (5x1): the week's highs stand out from the lows, with nothing touching the edge <!-- giro: cover -->
+- [x] Cover turned on its side, one-column widgets: music, agenda, weather, month and Momento each read down one column, with nothing overlapping or cut <!-- giro: cover -->
+- [x] The degree sign sits just off the last figure of the temperature, at every size
+- [x] A long strip on the cover (5x1): the week's highs stand out from the lows, with nothing touching the edge <!-- giro: cover -->
 - [ ] A large weather widget on the main screen: the sky, the rain and the range fill the right side <!-- giro: main -->
 - [ ] A tall thin weather widget: every detail on a line of its own, none cut short
 - [ ] Two different widgets side by side at the same size start their words at the same distance from the edge
