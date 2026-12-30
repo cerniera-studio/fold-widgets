@@ -52,8 +52,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] The degree sign sits just off the last figure of the temperature, at every size
 - [x] A long strip on the cover (5x1): the week's highs stand out from the lows, with nothing touching the edge <!-- giro: cover -->
 - [ ] A large weather widget on the main screen: the sky, the rain and the range fill the right side <!-- giro: main -->
-- [ ] A tall thin weather widget: every detail on a line of its own, none cut short
-- [ ] Two different widgets side by side at the same size start their words at the same distance from the edge
+- [x] A tall thin weather widget: every detail on a line of its own, none cut short
+- [x] Two different widgets side by side at the same size start their words at the same distance from the edge
 
 ## Shapes
 
